@@ -34,28 +34,42 @@ test("server-renders the AURA report experience", async () => {
   assert.match(html, /<html lang="ko">/i);
   assert.match(html, /<title>AURA 사진 기반 얼굴 분석 체험<\/title>/i);
   assert.match(html, /사진 한 장으로/);
-  assert.match(html, /사진은 기기에서만 분석/);
-  assert.match(html, /서버에 업로드하거나 저장하지 않아요/);
+  assert.match(html, /AURA 백엔드와 AWS Bedrock/);
+  assert.match(html, /AURA 계정으로 연결/);
   assert.match(html, /지금 촬영하기/);
   assert.match(html, /사진에서 선택/);
   assert.doesNotMatch(html, /Your site is taking shape|codex-preview|SkeletonPreview/);
 });
 
-test("keeps capture, privacy, and social-preview contracts in source", async () => {
-  const [experience, analysis, layout, packageJson] = await Promise.all([
+test("keeps capture, backend, consent, and social-preview contracts in source", async () => {
+  const [experience, analysis, backend, proxy, layout, packageJson] = await Promise.all([
     readFile(new URL("../app/components/AuraReportExperience.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/faceAnalysis.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/auraBackend.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/aura/[...path]/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
 
-  assert.match(experience, /capture="user"/);
+  assert.match(experience, /facingMode:\s*"user"/);
+  assert.match(experience, /외부 AI 사진 처리 동의/);
   assert.match(experience, /accept="image\/\*"/);
   assert.match(experience, /20 \* 1024 \* 1024/);
   assert.match(experience, /URL\.revokeObjectURL/);
   assert.doesNotMatch(experience, /\bfetch\s*\(/);
-  assert.match(analysis, /numFaces:\s*2/);
+  assert.match(experience, /assessCameraFrame/);
+  assert.match(experience, /runBedrockFaceAnalysis/);
+  assert.match(analysis, /numFaces:\s*runningMode === "IMAGE" \? 2 : 1/);
   assert.match(analysis, /result\.faceLandmarks\.length > 1/);
+  assert.match(backend, /media\/presigned-upload/);
+  assert.match(backend, /analysis\/jobs/);
+  assert.match(backend, /privacy\/ai-consent/);
+  assert.match(backend, /identity_provider:\s*provider/);
+  assert.match(backend, /const API_BASE_URL = "\/api\/aura"/);
+  assert.doesNotMatch(backend, /OPENAI_API_KEY|AWS_SECRET_ACCESS_KEY/);
+  assert.match(proxy, /https:\/\/d3t1pbvtir1lj\.cloudfront\.net\/api/);
+  assert.match(proxy, /authorization/);
+  assert.doesNotMatch(proxy, /AWS_SECRET_ACCESS_KEY|COGNITO_CLIENT_SECRET/);
   assert.match(layout, /images:\s*\["\/og\.png"\]/);
   assert.match(packageJson, /"next": "16\.2\.11"/);
 

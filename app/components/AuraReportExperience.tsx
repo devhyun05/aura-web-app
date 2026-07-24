@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import {
   ChangeEvent,
   ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -11,12 +12,28 @@ import {
 } from "react";
 import {
   analyzeFacePhoto,
+  assessCameraFrame,
+  preloadCameraFaceGuide,
   preloadFaceAnalyzer,
+  type FaceGuideAssessment,
   type FacePoint,
   type PhotoAnalysis,
 } from "../lib/faceAnalysis";
+import {
+  acceptAiConsent,
+  beginAuraLogin,
+  clearAuraSession,
+  completeAuraLogin,
+  loadAuraSession,
+  mapBedrockReport,
+  readAiConsent,
+  runBedrockFaceAnalysis,
+  type AnalysisProgress,
+  type AuraWebSession,
+  type SocialProvider,
+} from "../lib/auraBackend";
 
-type Stage = "intro" | "analyzing" | "report";
+type Stage = "intro" | "camera" | "analyzing" | "report";
 
 function CameraIcon() {
   return (
@@ -110,7 +127,7 @@ function AppHeader() {
       <div className="brand" aria-label="AURA">AURA</div>
       <div className="privacy-chip">
         <span className="chip-dot" aria-hidden="true" />
-        사진은 기기에서만 분석
+        AWS Bedrock 맞춤 분석
       </div>
     </header>
   );
@@ -134,26 +151,39 @@ function Intro({
   onCamera,
   onLibrary,
   onPrepare,
+  onLogin,
+  onAcceptConsent,
+  onLogout,
+  session,
+  consentAccepted,
+  authBusy,
   error,
   qrDataUrl,
 }: {
   onCamera: () => void;
   onLibrary: () => void;
   onPrepare: () => void;
+  onLogin: (provider: SocialProvider) => void;
+  onAcceptConsent: () => void;
+  onLogout: () => void;
+  session: AuraWebSession | null;
+  consentAccepted: boolean | null;
+  authBusy: boolean;
   error: string;
   qrDataUrl: string;
 }) {
+  const canAnalyze = Boolean(session && consentAccepted);
   return (
     <main className="intro-grid">
       <section className="hero-panel">
         <p className="eyebrow">AURA FACE REPORT · WEB EXPERIENCE</p>
         <h1 className="hero-title">사진 한 장으로<br />만나는 나의 분위기</h1>
         <p className="hero-copy">
-          앱 설치 없이 얼굴의 비율과 인상 균형, 사진 환경에서 보이는 톤 방향을 살펴보고
-          자연스러운 메이크업 가이드를 받아보세요.
+          앱과 같은 AURA 백엔드와 AWS Bedrock이 얼굴 비율·부위 특징·퍼스널 컬러 방향을
+          분석하고 맞춤 메이크업 리포트를 완성해요.
         </p>
         <div className="feature-list" aria-label="분석 단계">
-          {["468개 얼굴 포인트", "사진 기반 균형 분석", "맞춤 메이크업 가이드"].map((label, index) => (
+          {["실시간 얼굴 가이드", "AWS Bedrock V2 분석", "전체 맞춤 뷰티 리포트"].map((label, index) => (
             <div className="feature-item" key={label}>
               <span className="feature-index">0{index + 1}</span>
               {label}
@@ -164,18 +194,64 @@ function Intro({
       </section>
 
       <section className="upload-panel">
-        <p className="eyebrow">약 10초 · 한 장 촬영</p>
+        <p className="eyebrow">약 20–60초 · 한 장 촬영</p>
         <h2 className="upload-title">정면 사진을 준비해 주세요</h2>
         <p className="upload-copy">
           밝은 곳에서 안경이나 머리카락이 얼굴을 많이 가리지 않은 사진일수록 결과가 안정적이에요.
         </p>
-        <div className="consent-box">
-          <span className="consent-check" aria-hidden="true">✓</span>
-          <span>
-            선택한 사진과 얼굴 포인트는 이 브라우저 안에서만 처리되며 서버에 업로드하거나 저장하지 않아요.
-            아래 버튼을 누르면 로컬 분석에 동의한 것으로 봅니다.
-          </span>
-        </div>
+        {!session ? (
+          <div className="auth-gate">
+            <div>
+              <span className="auth-step">STEP 1</span>
+              <strong>AURA 계정으로 연결</strong>
+              <p>보고서를 안전하게 저장하고 앱과 같은 분석 결과를 받기 위해 로그인해 주세요.</p>
+            </div>
+            <div className="auth-buttons">
+              <button
+                type="button"
+                onClick={() => onLogin("Google")}
+                disabled={authBusy}>
+                <span className="google-mark">G</span>
+                Google로 계속
+              </button>
+              <button
+                type="button"
+                onClick={() => onLogin("SignInWithApple")}
+                disabled={authBusy}>
+                <span className="apple-mark">●</span>
+                Apple로 계속
+              </button>
+            </div>
+          </div>
+        ) : consentAccepted ? (
+          <div className="consent-box consent-complete">
+            <span className="consent-check" aria-hidden="true">✓</span>
+            <span>
+              외부 AI 처리 동의가 확인됐어요. 사진은 AURA의 AWS 저장소로 전송되고
+              Amazon Bedrock의 Anthropic Claude가 보고서 생성을 위해 처리해요.
+            </span>
+            <button type="button" className="text-button" onClick={onLogout}>로그아웃</button>
+          </div>
+        ) : (
+          <div className="auth-gate consent-gate">
+            <div>
+              <span className="auth-step">STEP 2</span>
+              <strong>외부 AI 사진 처리 동의</strong>
+              <p>
+                얼굴 사진과 사진에서 계산된 특징을 AURA AWS 백엔드 및 Amazon
+                Bedrock/Anthropic Claude로 전송해 얼굴 분석 보고서를 만들어요. 보고서와
+                사진은 사용자가 삭제할 때까지 보관되며 앱에서 삭제할 수 있어요.
+              </p>
+            </div>
+            <button
+              className="consent-action"
+              type="button"
+              onClick={onAcceptConsent}
+              disabled={authBusy}>
+              동의하고 분석 준비
+            </button>
+          </div>
+        )}
         {error ? <div className="error-banner" role="alert">{error}</div> : null}
         <div className="button-stack">
           <button
@@ -183,7 +259,8 @@ function Intro({
             type="button"
             onPointerDown={onPrepare}
             onFocus={onPrepare}
-            onClick={onCamera}>
+            onClick={onCamera}
+            disabled={!canAnalyze || authBusy}>
             <CameraIcon />
             지금 촬영하기
           </button>
@@ -192,7 +269,8 @@ function Intro({
             type="button"
             onPointerDown={onPrepare}
             onFocus={onPrepare}
-            onClick={onLibrary}>
+            onClick={onLibrary}
+            disabled={!canAnalyze || authBusy}>
             <ImageIcon />
             사진에서 선택
           </button>
@@ -200,7 +278,8 @@ function Intro({
         <QrCard qrDataUrl={qrDataUrl} />
         <p className="fine-print">
           이 웹 체험판은 RGB 사진 기반 결과예요. 앱의 TrueDepth·ARKit 깊이 측정과 실시간 AR
-          메이크업은 포함하지 않으며, 결과는 의료 진단이나 신원 식별에 사용되지 않아요.
+          메이크업은 포함하지 않아요. 사진은 맞춤 보고서 생성 목적으로만 사용하며 의료 진단,
+          신원 식별, 광고에 사용하지 않아요.
         </p>
       </section>
     </main>
@@ -219,8 +298,204 @@ function Analyzing({imageUrl, progressCopy}: {imageUrl: string; progressCopy: st
         </div>
         <div className="analysis-copy">
           <h2>{progressCopy}</h2>
-          <p>사진은 전송되지 않아요. 브라우저 안에서 얼굴 포인트와 색상 균형을 계산하고 있어요.</p>
+          <p>AURA 보안 저장소로 전송한 뒤 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
           <div className="progress-track" aria-hidden="true"><div className="progress-bar" /></div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+const INITIAL_GUIDE: FaceGuideAssessment = {
+  ready: false,
+  status: "loading",
+  message: "카메라를 준비하고 있어요",
+  landmarks: [],
+};
+
+function LiveCamera({
+  onCapture,
+  onClose,
+  onFallback,
+}: {
+  onCapture: (blob: Blob) => void;
+  onClose: () => void;
+  onFallback: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const [guide, setGuide] = useState<FaceGuideAssessment>(INITIAL_GUIDE);
+  const [cameraError, setCameraError] = useState("");
+  const [videoReady, setVideoReady] = useState(false);
+
+  const stopCamera = useCallback(() => {
+    if (frameRef.current !== null) {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let analyzing = false;
+    let lastDetectionAt = 0;
+
+    const analyzeLoop = async (timestamp: number) => {
+      if (!mountedRef.current) return;
+      const video = videoRef.current;
+      if (
+        video &&
+        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+        !analyzing &&
+        timestamp - lastDetectionAt >= 120
+      ) {
+        analyzing = true;
+        lastDetectionAt = timestamp;
+        try {
+          const assessment = await assessCameraFrame(video, timestamp);
+          if (mountedRef.current) setGuide(assessment);
+        } catch {
+          // 카메라 프리뷰는 유지하고 수동 촬영을 허용한다.
+        } finally {
+          analyzing = false;
+        }
+      }
+      frameRef.current = window.requestAnimationFrame(analyzeLoop);
+    };
+
+    const startCamera = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError("이 브라우저에서는 실시간 카메라를 열 수 없어요.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: "user",
+            width: {ideal: 1280},
+            height: {ideal: 1600},
+          },
+        });
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play();
+        setVideoReady(true);
+        frameRef.current = window.requestAnimationFrame(analyzeLoop);
+        void preloadFaceAnalyzer().catch(() => undefined);
+      } catch {
+        setCameraError(
+          "카메라 권한을 허용하지 않았거나 카메라를 열 수 없어요. 사진에서 선택해 주세요.",
+        );
+      }
+    };
+
+    void Promise.all([
+      preloadCameraFaceGuide().catch(() => undefined),
+      startCamera(),
+    ]);
+
+    return () => {
+      mountedRef.current = false;
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  const capture = () => {
+    const video = videoRef.current;
+    if (!video || !videoReady || video.videoWidth === 0) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        stopCamera();
+        onCapture(blob);
+      },
+      "image/jpeg",
+      0.92,
+    );
+  };
+
+  return (
+    <main className="camera-shell">
+      <section className="camera-stage">
+        <video
+          ref={videoRef}
+          className="camera-video"
+          autoPlay
+          muted
+          playsInline
+          aria-label="전면 카메라 미리보기"
+        />
+        <div className="camera-shade" aria-hidden="true">
+          <div className={`camera-oval ${guide.ready ? "is-ready" : ""}`}>
+            <span className="guide-corner corner-one" />
+            <span className="guide-corner corner-two" />
+            <span className="guide-corner corner-three" />
+            <span className="guide-corner corner-four" />
+          </div>
+        </div>
+        <button
+          className="camera-close"
+          type="button"
+          onClick={() => {
+            stopCamera();
+            onClose();
+          }}
+          aria-label="카메라 닫기">
+          ×
+        </button>
+        <div className="camera-copy">
+          <p className="camera-eyebrow">AURA FACE CAPTURE</p>
+          <h1>얼굴을 원 안에 맞춰 주세요</h1>
+          <p>정면을 보고 표정을 편하게 유지해 주세요.</p>
+        </div>
+        <div className="camera-controls">
+          {cameraError ? (
+            <>
+              <div className="camera-error" role="alert">{cameraError}</div>
+              <button className="camera-fallback" type="button" onClick={onFallback}>
+                사진에서 선택
+              </button>
+            </>
+          ) : (
+            <>
+              <div
+                className={`camera-status status-${guide.status}`}
+                aria-live="polite">
+                <span className="camera-status-dot" />
+                {guide.message}
+              </div>
+              <button
+                className={`camera-shutter ${guide.ready ? "is-ready" : ""}`}
+                type="button"
+                onClick={capture}
+                disabled={!videoReady}
+                aria-label="얼굴 사진 촬영">
+                <span />
+              </button>
+              <p className="camera-hint">
+                {guide.ready ? "흰색 버튼을 눌러 촬영하세요" : "얼굴이 맞으면 버튼이 활성화돼요"}
+              </p>
+            </>
+          )}
         </div>
       </section>
     </main>
@@ -242,6 +517,82 @@ function Section({
       <h2 className="section-heading">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function SpectrumRail({
+  label,
+  left,
+  right,
+  value,
+}: {
+  label: string;
+  left: string;
+  right: string;
+  value: number;
+}) {
+  return (
+    <div className="spectrum-row">
+      <div className="spectrum-heading">
+        <strong>{label}</strong>
+        <span>{Math.round(value * 100)}%</span>
+      </div>
+      <div className="spectrum-labels"><span>{left}</span><span>{right}</span></div>
+      <div className="spectrum-track">
+        <span className="spectrum-fill" style={{width: `${value * 100}%`}} />
+        <span className="spectrum-marker" style={{left: `${value * 100}%`}} />
+      </div>
+    </div>
+  );
+}
+
+function PaletteRow({
+  title,
+  colors,
+}: {
+  title: string;
+  colors: string[];
+}) {
+  return (
+    <div className="palette-group">
+      <span className="palette-title">{title}</span>
+      <div className="palette" aria-label={title}>
+        {colors.map((color) => (
+          <span
+            className="swatch"
+            key={`${title}-${color}`}
+            style={{backgroundColor: color}}
+            title={color}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LookCard({
+  look,
+  variant,
+}: {
+  look: PhotoAnalysis["looks"]["natural"];
+  variant: "natural" | "glam";
+}) {
+  return (
+    <article className={`look-card look-${variant}`}>
+      <span className="look-chip">{look.chip}</span>
+      <h3>{look.title}</h3>
+      <div className="look-rows">
+        {look.rows.map((row) => (
+          <div className="look-row" key={`${look.chip}-${row.category}`}>
+            <strong>{row.category}</strong>
+            <div>
+              <span>{row.title}</span>
+              <p>{row.why}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </article>
   );
 }
 
@@ -311,7 +662,7 @@ function Report({
             </div>
             <div className="summary-cell">
               <span className="summary-label">인상 키워드</span>
-              <span className="summary-value">내추럴 · 안정감</span>
+              <span className="summary-value">{result.impression.keywords.join(" · ")}</span>
             </div>
             <div className="summary-cell">
               <span className="summary-label">사진 품질</span>
@@ -320,8 +671,8 @@ function Report({
           </div>
           <div className="quality-row">
             <span className="quality-pill">얼굴 1명 감지</span>
-            <span className="quality-pill">468 포인트 측정</span>
-            <span className="quality-pill">서버 저장 없음</span>
+            <span className="quality-pill">AWS Bedrock V2 분석</span>
+            <span className="quality-pill">AURA 계정에 저장</span>
           </div>
           {result.quality.warnings.map((warning) => (
             <div className="notice" key={warning}>{warning}</div>
@@ -373,32 +724,140 @@ function Report({
         </div>
       </Section>
 
-      <Section number="03 · COLOR DIRECTION" title="사진에서 보이는 톤 방향이에요">
-        <div className="report-card tone-panel">
-          <div className="tone-orbit">
-            <div className="tone-orbit-inner">
-              <div>
-                <strong>{result.tone.label}</strong>
-                <span>{result.tone.temperature}</span>
+      <Section number="03 · PERSONAL COLOR" title="퍼스널 컬러 방향을 볼게요">
+        <div className="report-card personal-color-panel">
+          <div className="tone-lead">
+            <div className="tone-orbit">
+              <div className="tone-orbit-inner">
+                <div>
+                  <strong>{result.tone.label}</strong>
+                  <span>{result.tone.confidence}% 사진 신뢰도</span>
+                </div>
               </div>
             </div>
+            <div className="tone-lead-copy">
+              <span className="status-chip">{result.tone.brightness}</span>
+              <h3>{result.tone.label}</h3>
+              <p>{result.tone.description}</p>
+              <span className="tone-secondary">
+                2순위 · {result.tone.secondaryLabel}
+              </span>
+            </div>
           </div>
-          <div>
-            <span className="status-chip">{result.tone.brightness}</span>
-            <div className="palette" aria-label="추천 색상">
-              {result.tone.palette.map((color) => (
-                <span className="swatch" key={color} style={{backgroundColor: color}} title={color} />
-              ))}
-            </div>
-            <p className="card-copy" style={{marginTop: 0}}>{result.tone.description}</p>
-            <div className="notice">
-              조명과 카메라 색보정의 영향을 받는 사진 기반 방향이에요. 정확한 퍼스널 컬러 진단을 대신하지 않아요.
-            </div>
+          <div className="probability-list" aria-label="퍼스널 컬러 가능성">
+            {result.tone.probabilities.map((item, index) => (
+              <div className={`probability-chip rank-${index + 1}`} key={item.label}>
+                <span>{item.label}</span>
+                <strong>{Math.round(item.ratio * 100)}%</strong>
+              </div>
+            ))}
+          </div>
+          <div className="spectrum-grid">
+            {result.tone.axes.map((axis) => (
+              <SpectrumRail key={axis.label} {...axis} />
+            ))}
+          </div>
+          <div className="palette-columns">
+            <PaletteRow title="잘 어울리는 색" colors={result.tone.palette} />
+            <PaletteRow title="멀리 두면 좋은 색" colors={result.tone.avoidPalette} />
+          </div>
+          <div className="notice">
+            조명과 카메라 색보정의 영향을 받는 사진 기반 방향이에요. 드레이핑을 포함한 전문 퍼스널 컬러 진단을 대신하지 않아요.
           </div>
         </div>
       </Section>
 
-      <Section number="04 · MAKEUP GUIDE" title="이렇게 연결해 보세요">
+      <Section number="04 · BODY PROFILE" title="체형은 사진으로 단정하지 않아요">
+        <div className="report-card withheld-card">
+          <div className="withheld-symbol" aria-hidden="true">＋</div>
+          <div>
+            <span className="status-chip">설문 필요</span>
+            <h3>앱에서는 체형·취향 설문을 함께 사용해요</h3>
+            <p>
+              얼굴 사진 한 장으로 골격이나 체형을 추정하면 부정확해요. 웹 체험에서는 이 값을
+              만들지 않고, 얼굴에서 검증 가능한 결과만 보여드려요.
+            </p>
+          </div>
+        </div>
+      </Section>
+
+      <Section number="05 · IMPRESSION" title="전체 인상을 연결해 볼게요">
+        <div className="report-card impression-card">
+          <div className="impression-map">
+            <div className="impression-cross" aria-hidden="true">
+              <span />
+              <span />
+              <i
+                style={{
+                  left: `${result.impression.axes[0].value * 100}%`,
+                  top: `${(1 - result.impression.axes[1].value) * 100}%`,
+                }}
+              />
+            </div>
+            <span className="map-label map-top">생기</span>
+            <span className="map-label map-bottom">차분</span>
+            <span className="map-label map-left">부드러움</span>
+            <span className="map-label map-right">또렷함</span>
+          </div>
+          <div className="impression-copy">
+            <div className="keyword-row">
+              {result.impression.keywords.map((keyword) => (
+                <span className="quality-pill" key={keyword}>{keyword}</span>
+              ))}
+            </div>
+            {result.impression.axes.map((axis) => (
+              <SpectrumRail key={axis.label} {...axis} />
+            ))}
+            <p className="card-copy">{result.impression.paragraph}</p>
+          </div>
+        </div>
+      </Section>
+
+      <Section number="06 · STYLING" title="두 가지 룩으로 완성해 보세요">
+        <div className="looks-grid">
+          <LookCard look={result.looks.natural} variant="natural" />
+          <LookCard look={result.looks.glam} variant="glam" />
+        </div>
+      </Section>
+
+      <Section number="07 · SKIN APPEARANCE" title="사진 속 피부 표현을 정리했어요">
+        <div className="report-card skin-list">
+          {result.skin.map((aspect) => (
+            <div className="skin-row" key={aspect.heading}>
+              <div>
+                <span>{aspect.heading}</span>
+                <strong>{aspect.label}</strong>
+              </div>
+              <p>{aspect.description}</p>
+            </div>
+          ))}
+          <div className="notice">
+            피부 질환이나 건강 상태를 진단하지 않아요. 촬영 조명·카메라 보정에 따라 달라지는 뷰티 참고 정보예요.
+          </div>
+        </div>
+      </Section>
+
+      <Section number="08 · STYLE LANES" title="원하는 분위기를 골라 보세요">
+        <div className="lane-grid">
+          {result.styleLanes.map((lane, laneIndex) => (
+            <article className={`lane-card lane-${laneIndex + 1}`} key={lane.chip}>
+              <span className="look-chip">{lane.chip}</span>
+              <h3>{lane.title}</h3>
+              <p>{lane.description}</p>
+              <div className="lane-moves">
+                {lane.moves.map((move) => (
+                  <div key={`${lane.chip}-${move.region}`}>
+                    <strong>{move.region}</strong>
+                    <span>{move.note}</span>
+                  </div>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </Section>
+
+      <Section number="09 · MAKEUP GUIDE" title="핵심 포인트만 다시 볼게요">
         <div className="makeup-grid">
           {result.makeup.map((guide) => (
             <article className="makeup-card" key={guide.title}>
@@ -427,7 +886,8 @@ function Report({
 
       <p className="report-footer">
         본 결과는 한 장의 RGB 사진에서 계산한 뷰티 참고 정보입니다. TrueDepth·ARKit 깊이,
-        생체 인증, 의료 진단을 수행하지 않으며 사진은 서버로 전송하거나 저장하지 않습니다.
+        생체 인증, 의료 진단을 수행하지 않습니다. 사진과 보고서는 AURA 계정에 저장되며
+        앱에서 보고서 또는 계정을 삭제하면 삭제 절차가 시작됩니다.
       </p>
     </main>
   );
@@ -440,12 +900,14 @@ export function AuraReportExperience() {
   const [error, setError] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [progressCopy, setProgressCopy] = useState("얼굴 포인트를 찾고 있어요");
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [session, setSession] = useState<AuraWebSession | null>(null);
+  const [consentAccepted, setConsentAccepted] = useState<boolean | null>(null);
+  const [authBusy, setAuthBusy] = useState(true);
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const activeObjectUrlRef = useRef("");
 
   useEffect(() => {
-    QRCode.toDataURL(window.location.href, {
+    QRCode.toDataURL(`${window.location.origin}/`, {
       width: 240,
       margin: 1,
       color: {dark: "#151a18", light: "#ffffff"},
@@ -461,20 +923,36 @@ export function AuraReportExperience() {
   }, []);
 
   useEffect(() => {
-    if (stage !== "analyzing") return;
-    const copies = [
-      "얼굴 포인트를 찾고 있어요",
-      "비율과 균형을 살펴보고 있어요",
-      "톤 방향을 정리하고 있어요",
-      "맞춤 가이드를 완성하고 있어요",
-    ];
-    let index = 0;
-    const timer = window.setInterval(() => {
-      index = Math.min(index + 1, copies.length - 1);
-      setProgressCopy(copies[index]);
-    }, 850);
-    return () => window.clearInterval(timer);
-  }, [stage]);
+    let active = true;
+    const restore = async () => {
+      setAuthBusy(true);
+      try {
+        const nextSession = await completeAuraLogin();
+        if (!active) return;
+        setSession(nextSession);
+        if (nextSession) {
+          const accepted = await readAiConsent(nextSession);
+          if (active) setConsentAccepted(accepted);
+        } else {
+          setConsentAccepted(null);
+        }
+      } catch (authError) {
+        if (!active) return;
+        setError(
+          authError instanceof Error
+            ? authError.message
+            : "로그인을 완료하지 못했어요.",
+        );
+        setSession(loadAuraSession());
+      } finally {
+        if (active) setAuthBusy(false);
+      }
+    };
+    void restore();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -498,10 +976,12 @@ export function AuraReportExperience() {
     window.scrollTo({top: 0, behavior: "smooth"});
   };
 
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  const processPhoto = useCallback(async (file: Blob) => {
+    if (!session || !consentAccepted) {
+      setError("로그인과 외부 AI 처리 동의를 먼저 완료해 주세요.");
+      setStage("intro");
+      return;
+    }
     if (!file.type.startsWith("image/")) {
       setError("이미지 파일만 선택할 수 있어요.");
       return;
@@ -525,8 +1005,21 @@ export function AuraReportExperience() {
     image.src = nextUrl;
     try {
       await image.decode();
-      const nextResult = await analyzeFacePhoto(image);
-      setResult(nextResult);
+      setProgressCopy("얼굴이 정면으로 잘 보이는지 확인하고 있어요");
+      const localResult = await analyzeFacePhoto(image);
+      const progressCopy: Record<AnalysisProgress, string> = {
+        uploading: "얼굴 사진을 안전하게 전송하고 있어요",
+        queued: "AWS Bedrock 분석을 시작하고 있어요",
+        analyzing: "얼굴 특징과 퍼스널 컬러를 분석하고 있어요",
+        styling: "맞춤 스타일링과 메이크업을 완성하고 있어요",
+        completed: "전체 보고서를 정리하고 있어요",
+      };
+      const backendReport = await runBedrockFaceAnalysis(
+        file,
+        session,
+        (progress) => setProgressCopy(progressCopy[progress]),
+      );
+      setResult(mapBedrockReport(backendReport, localResult));
       setStage("report");
       window.scrollTo({top: 0});
     } catch (analysisError) {
@@ -534,6 +1027,12 @@ export function AuraReportExperience() {
         analysisError instanceof Error ? analysisError.message : "";
       const networkFailure =
         /fetch|network|wasm|model|load/i.test(rawMessage);
+      const authExpired = /로그인이 만료/i.test(rawMessage);
+      if (authExpired) {
+        clearAuraSession();
+        setSession(null);
+        setConsentAccepted(null);
+      }
       setError(
         networkFailure
           ? "분석 엔진을 불러오지 못했어요. Wi-Fi나 모바일 데이터 연결을 확인한 뒤 다시 시도해 주세요."
@@ -543,20 +1042,61 @@ export function AuraReportExperience() {
       );
       setStage("intro");
     }
+  }, [consentAccepted, session]);
+
+  const handleLogin = async (provider: SocialProvider) => {
+    setAuthBusy(true);
+    setError("");
+    try {
+      await beginAuraLogin(provider);
+    } catch (loginError) {
+      setError(
+        loginError instanceof Error
+          ? loginError.message
+          : "로그인을 시작하지 못했어요.",
+      );
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAcceptConsent = async () => {
+    if (!session) return;
+    setAuthBusy(true);
+    setError("");
+    try {
+      const accepted = await acceptAiConsent(session);
+      setConsentAccepted(accepted);
+      if (!accepted) {
+        setError("외부 AI 처리 동의를 저장하지 못했어요. 다시 시도해 주세요.");
+      }
+    } catch (consentError) {
+      setError(
+        consentError instanceof Error
+          ? consentError.message
+          : "동의를 저장하지 못했어요.",
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = () => {
+    clearAuraSession();
+    setSession(null);
+    setConsentAccepted(null);
+    setError("");
+  };
+
+  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    void processPhoto(file);
   };
 
   return (
     <div className="app-shell">
-      <AppHeader />
-      <input
-        ref={cameraInputRef}
-        className="sr-only"
-        type="file"
-        accept="image/*"
-        capture="user"
-        aria-label="카메라로 얼굴 사진 촬영"
-        onChange={handleFile}
-      />
+      {stage !== "camera" ? <AppHeader /> : null}
       <input
         ref={libraryInputRef}
         className="sr-only"
@@ -567,11 +1107,33 @@ export function AuraReportExperience() {
       />
       {stage === "intro" ? (
         <Intro
-          onCamera={() => cameraInputRef.current?.click()}
+          onCamera={() => {
+            setError("");
+            setStage("camera");
+          }}
           onLibrary={() => libraryInputRef.current?.click()}
-          onPrepare={() => void preloadFaceAnalyzer().catch(() => undefined)}
+          onPrepare={() => {
+            void preloadFaceAnalyzer().catch(() => undefined);
+            void preloadCameraFaceGuide().catch(() => undefined);
+          }}
+          onLogin={(provider) => void handleLogin(provider)}
+          onAcceptConsent={() => void handleAcceptConsent()}
+          onLogout={handleLogout}
+          session={session}
+          consentAccepted={consentAccepted}
+          authBusy={authBusy}
           error={error}
           qrDataUrl={qrDataUrl}
+        />
+      ) : null}
+      {stage === "camera" ? (
+        <LiveCamera
+          onCapture={(blob) => void processPhoto(blob)}
+          onClose={() => setStage("intro")}
+          onFallback={() => {
+            setStage("intro");
+            window.setTimeout(() => libraryInputRef.current?.click(), 0);
+          }}
         />
       ) : null}
       {stage === "analyzing" ? (
