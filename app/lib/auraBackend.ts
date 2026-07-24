@@ -301,12 +301,12 @@ function personalColorKey(value: string) {
 
 function normalizePersonalColorLabel(value: string, fallback: string) {
   const key = personalColorKey(value);
-  return key ? PERSONAL_COLOR_DEFINITIONS[key].label : value || fallback;
+  return key ? PERSONAL_COLOR_DEFINITIONS[key].label : fallback;
 }
 
 function paletteFor(label: string) {
-  const key = personalColorKey(label) ?? "summer_light";
-  return PERSONAL_COLOR_DEFINITIONS[key];
+  const key = personalColorKey(label);
+  return key ? PERSONAL_COLOR_DEFINITIONS[key] : null;
 }
 
 function backendAxis(value: unknown, fallback: SpectrumAxis): SpectrumAxis {
@@ -439,19 +439,12 @@ export function mapBedrockReport(
     rawToneSecondary && rawToneSecondary !== backendToneLabel
       ? rawToneSecondary
       : local.tone.secondaryLabel;
-  const rawToneConfidence =
-    numberValue(colorAxes.confidence)
-    ?? numberValue(personalColor.measurementConfidence);
-  const normalizedToneConfidence =
-    rawToneConfidence === null
-      ? null
-      : rawToneConfidence <= 1
-        ? rawToneConfidence * 100
-        : rawToneConfidence;
-  const toneConfidence =
-    normalizedToneConfidence === null
-      ? null
-      : Math.round(clamp(normalizedToneConfidence, 0, 100));
+  // `colorAxes.confidence` is an AI-insight confidence, not the probability
+  // that the user belongs to a particular personal-color class. Presenting it
+  // beside the tone label made repeated values such as 53% look like a fixed
+  // classification score. The web trial therefore keeps this as a qualitative
+  // photo estimate until the backend exposes calibrated class probabilities.
+  const toneConfidence = null;
   const palette = paletteFor(backendToneLabel);
   const profile = record(faceV2.faceProfile);
   const metricAxis = (key: string, fallback: SpectrumAxis) => {
@@ -578,8 +571,8 @@ export function mapBedrockReport(
         report.toneSummary,
         local.tone.description,
       ),
-      palette: palette.good,
-      avoidPalette: palette.avoid,
+      palette: palette?.good ?? local.tone.palette,
+      avoidPalette: palette?.avoid ?? local.tone.avoidPalette,
       probabilities: [],
       axes: toneAxes,
     },

@@ -77,6 +77,9 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(analysis, /numFaces:\s*2/);
   assert.match(analysis, /result\.faceLandmarks\.length > 1/);
   assert.match(backend, /web-trial\/face-analysis\/jobs/);
+  assert.match(backend, /const toneConfidence = null/);
+  assert.doesNotMatch(backend, /numberValue\(colorAxes\.confidence\)/);
+  assert.doesNotMatch(backend, /personalColorKey\(label\) \?\? "summer_light"/);
   assert.doesNotMatch(backend, /identity_provider|COGNITO_DOMAIN|Authorization/);
   assert.match(backend, /const API_BASE_URL = "\/api\/aura"/);
   assert.doesNotMatch(backend, /OPENAI_API_KEY|AWS_SECRET_ACCESS_KEY/);
