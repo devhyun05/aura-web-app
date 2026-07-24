@@ -71,6 +71,8 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(experience, /이미지 첨부/);
   assert.match(experience, /import\("qrcode"\)/);
   assert.match(experience, /한 줄 요약/);
+  assert.match(experience, /데일리 메이크업 추천/);
+  assert.match(experience, /특별한 날 메이크업 추천/);
   assert.doesNotMatch(experience, /compact-summary-tags/);
   assert.doesNotMatch(experience, /BODY PROFILE/);
   assert.doesNotMatch(experience, /체형은 사진으로 단정하지 않아요/);

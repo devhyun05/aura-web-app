@@ -1879,6 +1879,19 @@ button {
   color: #fff;
 }
 
+.look-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.look-purpose {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
 .look-chip {
   display: inline-flex;
   align-items: center;

@@ -1004,9 +1004,17 @@ function LookCard({
   look: PhotoAnalysis["looks"]["natural"];
   variant: "natural" | "glam";
 }) {
+  const purpose =
+    variant === "natural"
+      ? "데일리 메이크업 추천"
+      : "특별한 날 메이크업 추천";
+
   return (
     <article className={`look-card look-${variant}`}>
-      <span className="look-chip">{look.chip}</span>
+      <div className="look-card-heading">
+        <span className="look-purpose">{purpose}</span>
+        <span className="look-chip">{look.chip}</span>
+      </div>
       <h3>{look.title}</h3>
       <div className="look-rows">
         {look.rows.map((row) => (
