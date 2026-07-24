@@ -1954,7 +1954,7 @@ button {
   padding: 16px 0;
 }
 
-.skin-row > div {
+.skin-reading {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1977,6 +1977,32 @@ button {
   color: var(--body);
   font-size: 12px;
   line-height: 1.65;
+}
+
+.skin-copy {
+  display: grid;
+  gap: 10px;
+}
+
+.skin-advice {
+  border-left: 3px solid var(--sage);
+  border-radius: 0 12px 12px 0;
+  background: var(--surface-soft);
+  padding: 11px 13px;
+}
+
+.skin-advice span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--sage-dark);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.skin-advice p {
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .lane-grid {

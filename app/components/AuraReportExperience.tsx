@@ -1046,6 +1046,50 @@ function Report({
   const primaryKeyword = result.impression.keywords[0] ?? "자연스러운";
   const oneLineSummary = `${result.tone.label} · ${result.faceShape.label} · ${primaryKeyword}`;
 
+  const skinAdvice = (heading: string, label: string) => {
+    const reading = `${heading} ${label}`.toLowerCase();
+    if (reading.includes("모공")) {
+      return "모공이 보이는 부위에만 프라이머를 얇게 누르고, 베이스는 문지르지 말고 퍼프로 가볍게 밀착해 보세요.";
+    }
+    if (reading.includes("유·수분") || reading.includes("건조") || reading.includes("유분")) {
+      if (reading.includes("건조") || reading.includes("수분 부족")) {
+        return "수분 크림을 충분히 흡수시킨 뒤 촉촉한 베이스를 얇게 올리고, 파우더는 꼭 필요한 부위에만 사용해 보세요.";
+      }
+      if (reading.includes("유분") || reading.includes("번들")) {
+        return "가벼운 수분 제품 후 세미매트 베이스를 얇게 바르고, T존과 콧방울만 투명 파우더로 눌러 보세요.";
+      }
+      return "수분감 있는 기초를 얇게 흡수시킨 뒤, 볼은 촉촉하게 두고 T존만 가볍게 고정해 보세요.";
+    }
+    if (reading.includes("광택") || reading.includes("반사광") || reading.includes("t존")) {
+      return "광이 강한 중앙부만 작은 브러시로 파우더 처리하고, 볼의 자연스러운 윤광은 남겨 입체감을 살려 보세요.";
+    }
+    if (reading.includes("색소")) {
+      return "전체 커버력을 높이기보다 색소가 보이는 지점에만 피부색과 가까운 컨실러를 얇게 겹쳐 보세요.";
+    }
+    if (reading.includes("붉은기")) {
+      return "붉은 부위에만 그린 또는 뉴트럴 베이지 코렉터를 소량 사용하고, 피부색 베이스를 얇게 덮어 보세요.";
+    }
+    if (reading.includes("다크") || reading.includes("눈 밑")) {
+      return "눈 밑의 어두운 영역에 피치 코렉터를 아주 얇게 두고, 밝은 컨실러는 중앙에만 소량 사용해 보세요.";
+    }
+    if (reading.includes("균일") || reading.includes("밝기")) {
+      return "피부 전체는 얇은 톤 보정 베이스로 정리하고, 색 차이가 남는 부위만 컨실러로 보완해 자연스러운 결을 남겨 보세요.";
+    }
+    if (reading.includes("볼 색감")) {
+      return `${result.tone.label} 팔레트의 치크를 볼 중앙에서 바깥으로 얇게 연결하면 현재 피부 색감과 자연스럽게 어울려요.`;
+    }
+    if (reading.includes("대비")) {
+      return "눈썹·아이·립을 모두 진하게 만들기보다 한 부위만 대비를 높이고 나머지는 부드럽게 연결해 보세요.";
+    }
+    if (reading.includes("베이스 제안")) {
+      return "얼굴 전체를 두껍게 덮지 말고 중앙부터 얇게 펴 바른 뒤, 필요한 부위만 한 번 더 겹쳐 보세요.";
+    }
+    if (reading.includes("신뢰")) {
+      return "다음 촬영은 자연광을 정면으로 받고 필터를 끈 상태에서 진행하면 피부 표현을 더 안정적으로 비교할 수 있어요.";
+    }
+    return "수분 프라이머로 피부결을 정돈한 뒤 얇은 베이스를 두드려 밀착하고, 필요한 부위만 부분 커버해 보세요.";
+  };
+
   const share = async () => {
     const shareData = {
       title: "AURA 사진 기반 얼굴 분석",
@@ -1225,11 +1269,17 @@ function Report({
         <div className="report-card skin-list">
           {result.skin.map((aspect) => (
             <div className="skin-row" key={aspect.heading}>
-              <div>
+              <div className="skin-reading">
                 <span>{aspect.heading}</span>
                 <strong>{aspect.label}</strong>
               </div>
-              <p>{aspect.description}</p>
+              <div className="skin-copy">
+                <p>{aspect.description}</p>
+                <div className="skin-advice">
+                  <span>이렇게 해보세요</span>
+                  <p>{skinAdvice(aspect.heading, aspect.label)}</p>
+                </div>
+              </div>
             </div>
           ))}
           <div className="notice">
@@ -1238,27 +1288,7 @@ function Report({
         </div>
       </Section>
 
-      <Section number="07 · STYLE LANES" title="원하는 분위기를 골라 보세요">
-        <div className="lane-grid">
-          {result.styleLanes.map((lane, laneIndex) => (
-            <article className={`lane-card lane-${laneIndex + 1}`} key={lane.chip}>
-              <span className="look-chip">{lane.chip}</span>
-              <h3>{lane.title}</h3>
-              <p>{lane.description}</p>
-              <div className="lane-moves">
-                {lane.moves.map((move) => (
-                  <div key={`${lane.chip}-${move.region}`}>
-                    <strong>{move.region}</strong>
-                    <span>{move.note}</span>
-                  </div>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
-      </Section>
-
-      <Section number="08 · MAKEUP GUIDE" title="핵심 포인트만 다시 볼게요">
+      <Section number="07 · MAKEUP GUIDE" title="핵심 포인트만 다시 볼게요">
         <div className="makeup-grid">
           {result.makeup.map((guide) => (
             <article className="makeup-card" key={guide.title}>
