@@ -1,6 +1,5 @@
 "use client";
 
-import QRCode from "qrcode";
 import {
   ChangeEvent,
   ReactNode,
@@ -440,7 +439,7 @@ function PersonalColorPreview({
             <div
               className="tone-drape"
               style={{
-                background: `linear-gradient(145deg, rgba(255,255,255,0.74), ${selectedColor} 42%, ${selectedColor})`,
+                background: `radial-gradient(ellipse at 50% 4%, rgba(255,255,255,0.68) 0%, rgba(255,255,255,0.2) 34%, rgba(255,255,255,0) 62%), ${selectedColor}`,
                 opacity: 0.64 + intensity / 300,
               }}
             />
@@ -531,20 +530,6 @@ function AppHeader() {
   );
 }
 
-function QrCard({qrDataUrl}: {qrDataUrl: string}) {
-  if (!qrDataUrl) return null;
-  return (
-    <div className="qr-card">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="qr-image" src={qrDataUrl} alt="이 체험 페이지 QR 코드" />
-      <div>
-        <p className="qr-title">휴대폰으로 바로 체험</p>
-        <p className="qr-copy">iPhone 카메라 또는 Android 카메라로 QR을 스캔해 주세요.</p>
-      </div>
-    </div>
-  );
-}
-
 function Intro({
   onCamera,
   onLibrary,
@@ -552,7 +537,6 @@ function Intro({
   onAcceptConsent,
   consentAccepted,
   error,
-  qrDataUrl,
 }: {
   onCamera: () => void;
   onLibrary: () => void;
@@ -560,90 +544,74 @@ function Intro({
   onAcceptConsent: () => void;
   consentAccepted: boolean;
   error: string;
-  qrDataUrl: string;
 }) {
   return (
-    <main className="intro-grid">
-      <section className="hero-panel">
-        <p className="eyebrow">AURA FACE REPORT · WEB EXPERIENCE</p>
-        <h1 className="hero-title">사진 한 장으로<br />만나는 나의 분위기</h1>
-        <p className="hero-copy">
-          앱과 같은 AURA 백엔드와 AWS Bedrock이 얼굴 비율·부위 특징·퍼스널 컬러 방향을
-          분석하고 맞춤 메이크업 리포트를 완성해요.
-        </p>
-        <div className="feature-list" aria-label="분석 단계">
-          {["실시간 얼굴 가이드", "AWS Bedrock V2 분석", "전체 맞춤 뷰티 리포트"].map((label, index) => (
-            <div className="feature-item" key={label}>
-              <span className="feature-index">0{index + 1}</span>
-              {label}
-            </div>
-          ))}
-        </div>
-        <div className="scan-art" aria-hidden="true" />
-      </section>
-
-      <section className="upload-panel">
-        <p className="eyebrow">약 20–60초 · 한 장 촬영</p>
-        <h2 className="upload-title">정면 사진을 준비해 주세요</h2>
-        <p className="upload-copy">
-          밝은 곳에서 안경이나 머리카락이 얼굴을 많이 가리지 않은 사진일수록 결과가 안정적이에요.
-        </p>
-        {consentAccepted ? (
-          <div className="consent-box consent-complete">
-            <span className="consent-check" aria-hidden="true">✓</span>
-            <span>
-              로그인 없이 바로 체험할 수 있어요. 사진은 AURA AWS 백엔드와 Amazon
-              원본은 서버 저장소에 보관하지 않고 분석 중 메모리에서만 처리하며, 결과도 계정에 저장하지 않아요.
-            </span>
+    <main className="quick-start-shell">
+      <section className="quick-start-card">
+        <div className="quick-start-copy">
+          <span className="quick-start-kicker">
+            <span aria-hidden="true" />
+            로그인 없이 바로 체험
+          </span>
+          <h1>정면 사진 한 장이면<br />충분해요</h1>
+          <p>촬영하거나 이미지를 첨부하면 얼굴 구획과 퍼스널 컬러를 분석해요.</p>
+          <div className="quick-start-meta" aria-label="체험 정보">
+            <span>1장 촬영</span>
+            <span>약 20–60초</span>
+            <span>원본 미저장</span>
           </div>
-        ) : (
-          <div className="auth-gate consent-gate">
-            <div>
-              <span className="auth-step">체험 전 확인</span>
-              <strong>외부 AI 사진 처리 동의</strong>
-              <p>
-                얼굴 사진과 사진에서 계산된 특징을 AURA AWS 백엔드 및 Amazon
-                Bedrock/Anthropic Claude로 전송해 보고서를 만들어요. 원본 사진은 서버
-                저장소에 보관하지 않고, 웹 체험 결과도 계정에 저장되지 않아요.
-              </p>
+        </div>
+
+        <div className="quick-start-actions">
+          {consentAccepted ? (
+            <div className="quick-consent-complete">
+              <span aria-hidden="true">✓</span>
+              AI 분석 동의 완료 · 원본 사진은 저장하지 않아요.
             </div>
+          ) : (
+            <div className="quick-consent">
+              <div>
+                <strong>외부 AI 분석 동의</strong>
+                <p>
+                  사진을 AURA AWS 백엔드와 Amazon Bedrock에 전송해 결과를 만들며,
+                  원본은 저장하지 않아요.
+                </p>
+              </div>
+              <button
+                className="consent-action"
+                type="button"
+                onClick={onAcceptConsent}>
+                동의하고 시작
+              </button>
+            </div>
+          )}
+          {error ? <div className="error-banner" role="alert">{error}</div> : null}
+          <div className="quick-action-grid">
             <button
-              className="consent-action"
+              className="primary-button"
               type="button"
-              onClick={onAcceptConsent}>
-              동의하고 로그인 없이 체험
+              onPointerDown={onPrepare}
+              onFocus={onPrepare}
+              onClick={onCamera}
+              disabled={!consentAccepted}>
+              <CameraIcon />
+              카메라로 촬영
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              onPointerDown={onPrepare}
+              onFocus={onPrepare}
+              onClick={onLibrary}
+              disabled={!consentAccepted}>
+              <ImageIcon />
+              이미지 첨부
             </button>
           </div>
-        )}
-        {error ? <div className="error-banner" role="alert">{error}</div> : null}
-        <div className="button-stack">
-          <button
-            className="primary-button"
-            type="button"
-            onPointerDown={onPrepare}
-            onFocus={onPrepare}
-            onClick={onCamera}
-            disabled={!consentAccepted}>
-            <CameraIcon />
-            지금 촬영하기
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onPointerDown={onPrepare}
-            onFocus={onPrepare}
-            onClick={onLibrary}
-            disabled={!consentAccepted}>
-            <ImageIcon />
-            사진에서 선택
-          </button>
+          <p className="quick-fine-print">
+            RGB 사진 기반 웹 체험이며 TrueDepth·실시간 AR은 포함하지 않아요.
+          </p>
         </div>
-        <QrCard qrDataUrl={qrDataUrl} />
-        <p className="fine-print">
-          이 웹 체험판은 RGB 사진 기반 결과예요. 앱의 TrueDepth·ARKit 깊이 측정과 실시간 AR
-          메이크업은 포함하지 않아요. 사진은 맞춤 보고서 생성 목적으로만 사용하며 의료 진단,
-          신원 식별, 광고에 사용하지 않아요.
-        </p>
       </section>
     </main>
   );
@@ -1042,7 +1010,7 @@ function Report({
     [],
   );
   const primaryKeyword = result.impression.keywords[0] ?? "자연스러운";
-  const oneLineSummary = `${result.tone.label} 톤과 ${result.faceShape.label}의 균형이 어우러진 ${primaryKeyword} 인상이에요.`;
+  const oneLineSummary = `${result.tone.label} · ${result.faceShape.label} · ${primaryKeyword}`;
 
   const share = async () => {
     const shareData = {
@@ -1298,13 +1266,19 @@ export function AuraReportExperience() {
   const activeObjectUrlRef = useRef("");
 
   useEffect(() => {
-    QRCode.toDataURL(`${window.location.origin}/`, {
-      width: 240,
-      margin: 1,
-      color: {dark: "#151a18", light: "#ffffff"},
-      errorCorrectionLevel: "M",
-    }).then(setQrDataUrl).catch(() => setQrDataUrl(""));
-  }, []);
+    if (stage !== "report" || qrDataUrl) return;
+    void import("qrcode")
+      .then(({default: QRCode}) =>
+        QRCode.toDataURL(`${window.location.origin}/`, {
+          width: 240,
+          margin: 1,
+          color: {dark: "#151a18", light: "#ffffff"},
+          errorCorrectionLevel: "M",
+        }),
+      )
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(""));
+  }, [qrDataUrl, stage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1433,7 +1407,6 @@ export function AuraReportExperience() {
           onAcceptConsent={handleAcceptConsent}
           consentAccepted={consentAccepted}
           error={error}
-          qrDataUrl={qrDataUrl}
         />
       ) : null}
       {stage === "camera" ? (
