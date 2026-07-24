@@ -1913,9 +1913,21 @@ button {
 
 .look-card h3,
 .lane-card h3 {
-  margin: 13px 0 16px;
+  margin: 13px 0 8px;
   font-size: 17px;
   line-height: 1.4;
+}
+
+.look-description {
+  min-height: 57px;
+  margin: 0 0 13px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.look-glam .look-description {
+  color: rgba(255, 255, 255, 0.64);
 }
 
 .look-rows {

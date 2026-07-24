@@ -1016,6 +1016,7 @@ function LookCard({
         <span className="look-chip">{look.chip}</span>
       </div>
       <h3>{look.title}</h3>
+      <p className="look-description">{look.description}</p>
       <div className="look-rows">
         {look.rows.map((row) => (
           <div className="look-row" key={`${look.chip}-${row.category}`}>
@@ -1054,9 +1055,21 @@ function Report({
   const primaryKeyword = result.impression.keywords[0] ?? "자연스러운";
   const oneLineSummary = `${result.tone.label} · ${result.faceShape.label} · ${primaryKeyword}`;
 
-  const skinAdvice = (heading: string, label: string) => {
-    const reading = `${heading} ${label}`.toLowerCase();
+  const skinAdvice = (heading: string, label: string, description: string) => {
+    const reading = `${heading} ${label} ${description}`.toLowerCase();
+    const isLow =
+      /거의 없음|낮은|낮음|옅은|미세|작은|높은 톤 균일|고른|매끄러운|균형 잡힌/.test(
+        reading,
+      );
+    const isHigh =
+      /두드러|뚜렷|진한|높은 붉|넓은|거친|불균일|부족|과도|강한/.test(
+        reading,
+      );
+
     if (reading.includes("모공")) {
+      if (isLow) {
+        return "모공 커버 프라이머는 생략하거나 코 옆에만 극소량 사용하고, 얇은 베이스로 현재의 매끄러운 결을 살려 보세요.";
+      }
       return "모공이 보이는 부위에만 프라이머를 얇게 누르고, 베이스는 문지르지 말고 퍼프로 가볍게 밀착해 보세요.";
     }
     if (reading.includes("유·수분") || reading.includes("건조") || reading.includes("유분")) {
@@ -1069,19 +1082,40 @@ function Report({
       return "수분감 있는 기초를 얇게 흡수시킨 뒤, 볼은 촉촉하게 두고 T존만 가볍게 고정해 보세요.";
     }
     if (reading.includes("광택") || reading.includes("반사광") || reading.includes("t존")) {
+      if (reading.includes("자연") || reading.includes("새틴") || reading.includes("은은")) {
+        return "현재의 자연스러운 윤광은 남기고, 메이크업이 무너지는 T존과 콧방울만 작은 브러시로 가볍게 고정해 보세요.";
+      }
       return "광이 강한 중앙부만 작은 브러시로 파우더 처리하고, 볼의 자연스러운 윤광은 남겨 입체감을 살려 보세요.";
     }
     if (reading.includes("색소")) {
+      if (isLow) {
+        return "전체 커버는 최소화하고, 눈에 띄는 작은 지점이 있을 때만 피부색 컨실러를 얇게 사용해 현재의 균일함을 살려 보세요.";
+      }
       return "전체 커버력을 높이기보다 색소가 보이는 지점에만 피부색과 가까운 컨실러를 얇게 겹쳐 보세요.";
     }
     if (reading.includes("붉은기")) {
+      if (isLow) {
+        return "그린 코렉터를 얼굴 전체에 쓰지 말고, 붉어지는 부위가 생길 때만 뉴트럴 베이지를 소량 사용해 보세요.";
+      }
       return "붉은 부위에만 그린 또는 뉴트럴 베이지 코렉터를 소량 사용하고, 피부색 베이스를 얇게 덮어 보세요.";
     }
     if (reading.includes("다크") || reading.includes("눈 밑")) {
+      if (isLow) {
+        return "두꺼운 컨실러 대신 촉촉한 피치 베이스를 눈 밑 안쪽에만 얇게 두어 자연스러운 입체감을 유지해 보세요.";
+      }
       return "눈 밑의 어두운 영역에 피치 코렉터를 아주 얇게 두고, 밝은 컨실러는 중앙에만 소량 사용해 보세요.";
     }
     if (reading.includes("균일") || reading.includes("밝기")) {
+      if (isLow && !isHigh) {
+        return "톤 보정 베이스를 두껍게 올리기보다 투명한 베이스를 얇게 펴 발라 현재의 고른 피부 톤을 살려 보세요.";
+      }
       return "피부 전체는 얇은 톤 보정 베이스로 정리하고, 색 차이가 남는 부위만 컨실러로 보완해 자연스러운 결을 남겨 보세요.";
+    }
+    if (reading.includes("결")) {
+      if (isLow) {
+        return "실리콘 프라이머를 넓게 쓰지 말고 수분 베이스를 얇게 밀착해 현재의 매끄러운 피부결을 그대로 보여 주세요.";
+      }
+      return "수분 프라이머를 얇게 흡수시킨 뒤 퍼프로 베이스를 눌러 바르면 들뜸 없이 피부결을 정돈할 수 있어요.";
     }
     if (reading.includes("볼 색감")) {
       return `${result.tone.label} 팔레트의 치크를 볼 중앙에서 바깥으로 얇게 연결하면 현재 피부 색감과 자연스럽게 어울려요.`;
@@ -1285,7 +1319,13 @@ function Report({
                 <p>{aspect.description}</p>
                 <div className="skin-advice">
                   <span>이렇게 해보세요</span>
-                  <p>{skinAdvice(aspect.heading, aspect.label)}</p>
+                  <p>
+                    {skinAdvice(
+                      aspect.heading,
+                      aspect.label,
+                      aspect.description,
+                    )}
+                  </p>
                 </div>
               </div>
             </div>

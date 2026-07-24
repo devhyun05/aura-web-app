@@ -31,6 +31,7 @@ export type LookRow = {
 export type StyleLook = {
   chip: string;
   title: string;
+  description: string;
   rows: LookRow[];
 };
 
@@ -776,6 +777,8 @@ function buildLooks(
     natural: {
       chip: "NATURAL LOOK",
       title: `${toneLabel}을 살리는 데일리 밸런스`,
+      description:
+        "현재 얼굴의 선과 피부 표현을 유지하면서 색과 광을 얇게 연결하는 데일리 방향이에요.",
       rows: [
         {category: "베이스", title: "얇은 세미 글로우 레이어", why: "얼굴 중앙만 한 톤 정리해 본래 결을 남겨요."},
         {category: "눈썹", title: "결을 살린 소프트 브로우", why: "윤곽을 채우기보다 비어 있는 부분만 연결해요."},
@@ -787,6 +790,8 @@ function buildLooks(
     glam: {
       chip: "GLAM LOOK",
       title: "한 부위의 대비를 높이는 포인트 룩",
+      description:
+        "눈매나 립 한 곳의 대비를 높이고 나머지 부위는 절제해 특별한 날의 인상을 완성해요.",
       rows: [
         {category: "베이스", title: "결은 얇게, 중심은 선명하게", why: "눈 아래와 콧방울만 정교하게 커버해요."},
         {category: "눈썹", title: "꼬리를 정돈한 아치", why: "눈 바깥 방향과 평행하게 끝을 정리해요."},

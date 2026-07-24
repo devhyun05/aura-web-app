@@ -362,6 +362,7 @@ function mapLook(value: unknown, fallback: StyleLook, chip: string): StyleLook {
   return {
     chip,
     title: text(raw.title, raw.subtitle, fallback.title),
+    description: text(raw.description, fallback.description),
     rows: rows.length >= 4 ? rows : fallback.rows,
   };
 }
