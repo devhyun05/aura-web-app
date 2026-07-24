@@ -97,6 +97,7 @@ export type FaceGuideAssessment = {
   status:
     | "loading"
     | "no-face"
+    | "multiple-faces"
     | "too-far"
     | "too-close"
     | "off-center"
@@ -167,7 +168,7 @@ async function createLandmarker(runningMode: "IMAGE" | "VIDEO") {
       delegate: "GPU" as const,
     },
     runningMode,
-    numFaces: runningMode === "IMAGE" ? 2 : 1,
+    numFaces: 2,
     minFaceDetectionConfidence: 0.55,
     minFacePresenceConfidence: 0.55,
     minTrackingConfidence: 0.55,
@@ -229,6 +230,14 @@ export async function assessCameraFrame(
 
   const landmarker = await getVideoLandmarker();
   const result = landmarker.detectForVideo(video, timestamp);
+  if (result.faceLandmarks.length > 1) {
+    return {
+      ready: false,
+      status: "multiple-faces",
+      message: "한 명만 화면에 들어오게 해 주세요",
+      landmarks: result.faceLandmarks[0] ?? [],
+    };
+  }
   const points = result.faceLandmarks[0] ?? [];
   if (points.length === 0) {
     return {
@@ -250,8 +259,14 @@ export async function assessCameraFrame(
   const centerX = (minX + maxX) / 2;
   const centerY = (minY + maxY) / 2;
   const eyeTilt = Math.abs((points[33]?.y ?? 0) - (points[263]?.y ?? 0));
+  const eyeDistance = Math.max(
+    0.001,
+    Math.abs((points[263]?.x ?? 0) - (points[33]?.x ?? 0)),
+  );
+  const eyeCenterX = ((points[33]?.x ?? centerX) + (points[263]?.x ?? centerX)) / 2;
+  const noseOffset = Math.abs((points[1]?.x ?? centerX) - eyeCenterX) / eyeDistance;
 
-  if (height < 0.34 || width < 0.24) {
+  if (height < 0.36 || width < 0.25) {
     return {
       ready: false,
       status: "too-far",
@@ -259,7 +274,7 @@ export async function assessCameraFrame(
       landmarks: points,
     };
   }
-  if (height > 0.74 || width > 0.62) {
+  if (height > 0.7 || width > 0.58) {
     return {
       ready: false,
       status: "too-close",
@@ -267,15 +282,32 @@ export async function assessCameraFrame(
       landmarks: points,
     };
   }
-  if (Math.abs(centerX - 0.5) > 0.1 || Math.abs(centerY - 0.48) > 0.12) {
+  if (
+    minX < 0.18
+    || maxX > 0.82
+    || minY < 0.12
+    || maxY > 0.84
+    || Math.abs(centerX - 0.5) > 0.075
+    || Math.abs(centerY - 0.48) > 0.09
+  ) {
+    const horizontal = centerX < 0.425
+      ? "화면 왼쪽으로 조금 이동해 주세요"
+      : centerX > 0.575
+        ? "화면 오른쪽으로 조금 이동해 주세요"
+        : "";
+    const vertical = centerY < 0.39
+      ? "얼굴을 조금 아래로 내려 주세요"
+      : centerY > 0.57
+        ? "얼굴을 조금 위로 올려 주세요"
+        : "";
     return {
       ready: false,
       status: "off-center",
-      message: "얼굴을 타원 중앙으로 옮겨 주세요",
+      message: horizontal || vertical || "얼굴 전체를 타원 안에 맞춰 주세요",
       landmarks: points,
     };
   }
-  if (eyeTilt > 0.035) {
+  if (eyeTilt > 0.028 || noseOffset > 0.2) {
     return {
       ready: false,
       status: "tilted",

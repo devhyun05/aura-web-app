@@ -20,17 +20,9 @@ import {
   type PhotoAnalysis,
 } from "../lib/faceAnalysis";
 import {
-  acceptAiConsent,
-  beginAuraLogin,
-  clearAuraSession,
-  completeAuraLogin,
-  loadAuraSession,
   mapBedrockReport,
-  readAiConsent,
   runBedrockFaceAnalysis,
   type AnalysisProgress,
-  type AuraWebSession,
-  type SocialProvider,
 } from "../lib/auraBackend";
 
 type Stage = "intro" | "camera" | "analyzing" | "report";
@@ -151,28 +143,19 @@ function Intro({
   onCamera,
   onLibrary,
   onPrepare,
-  onLogin,
   onAcceptConsent,
-  onLogout,
-  session,
   consentAccepted,
-  authBusy,
   error,
   qrDataUrl,
 }: {
   onCamera: () => void;
   onLibrary: () => void;
   onPrepare: () => void;
-  onLogin: (provider: SocialProvider) => void;
   onAcceptConsent: () => void;
-  onLogout: () => void;
-  session: AuraWebSession | null;
-  consentAccepted: boolean | null;
-  authBusy: boolean;
+  consentAccepted: boolean;
   error: string;
   qrDataUrl: string;
 }) {
-  const canAnalyze = Boolean(session && consentAccepted);
   return (
     <main className="intro-grid">
       <section className="hero-panel">
@@ -199,56 +182,30 @@ function Intro({
         <p className="upload-copy">
           밝은 곳에서 안경이나 머리카락이 얼굴을 많이 가리지 않은 사진일수록 결과가 안정적이에요.
         </p>
-        {!session ? (
-          <div className="auth-gate">
-            <div>
-              <span className="auth-step">STEP 1</span>
-              <strong>AURA 계정으로 연결</strong>
-              <p>보고서를 안전하게 저장하고 앱과 같은 분석 결과를 받기 위해 로그인해 주세요.</p>
-            </div>
-            <div className="auth-buttons">
-              <button
-                type="button"
-                onClick={() => onLogin("Google")}
-                disabled={authBusy}>
-                <span className="google-mark">G</span>
-                Google로 계속
-              </button>
-              <button
-                type="button"
-                onClick={() => onLogin("SignInWithApple")}
-                disabled={authBusy}>
-                <span className="apple-mark">●</span>
-                Apple로 계속
-              </button>
-            </div>
-          </div>
-        ) : consentAccepted ? (
+        {consentAccepted ? (
           <div className="consent-box consent-complete">
             <span className="consent-check" aria-hidden="true">✓</span>
             <span>
-              외부 AI 처리 동의가 확인됐어요. 사진은 AURA의 AWS 저장소로 전송되고
-              Amazon Bedrock의 Anthropic Claude가 보고서 생성을 위해 처리해요.
+              로그인 없이 바로 체험할 수 있어요. 사진은 AURA AWS 백엔드와 Amazon
+              Bedrock에서 분석한 뒤 원본을 즉시 삭제하며, 결과도 계정에 저장하지 않아요.
             </span>
-            <button type="button" className="text-button" onClick={onLogout}>로그아웃</button>
           </div>
         ) : (
           <div className="auth-gate consent-gate">
             <div>
-              <span className="auth-step">STEP 2</span>
+              <span className="auth-step">체험 전 확인</span>
               <strong>외부 AI 사진 처리 동의</strong>
               <p>
                 얼굴 사진과 사진에서 계산된 특징을 AURA AWS 백엔드 및 Amazon
-                Bedrock/Anthropic Claude로 전송해 얼굴 분석 보고서를 만들어요. 보고서와
-                사진은 사용자가 삭제할 때까지 보관되며 앱에서 삭제할 수 있어요.
+                Bedrock/Anthropic Claude로 전송해 보고서를 만들어요. 원본 사진은 분석
+                완료 후 삭제되고, 웹 체험 결과는 계정에 저장되지 않아요.
               </p>
             </div>
             <button
               className="consent-action"
               type="button"
-              onClick={onAcceptConsent}
-              disabled={authBusy}>
-              동의하고 분석 준비
+              onClick={onAcceptConsent}>
+              동의하고 로그인 없이 체험
             </button>
           </div>
         )}
@@ -260,7 +217,7 @@ function Intro({
             onPointerDown={onPrepare}
             onFocus={onPrepare}
             onClick={onCamera}
-            disabled={!canAnalyze || authBusy}>
+            disabled={!consentAccepted}>
             <CameraIcon />
             지금 촬영하기
           </button>
@@ -270,7 +227,7 @@ function Intro({
             onPointerDown={onPrepare}
             onFocus={onPrepare}
             onClick={onLibrary}
-            disabled={!canAnalyze || authBusy}>
+            disabled={!consentAccepted}>
             <ImageIcon />
             사진에서 선택
           </button>
@@ -298,7 +255,7 @@ function Analyzing({imageUrl, progressCopy}: {imageUrl: string; progressCopy: st
         </div>
         <div className="analysis-copy">
           <h2>{progressCopy}</h2>
-          <p>AURA 보안 저장소로 전송한 뒤 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
+          <p>AURA 보안 저장소로 임시 전송한 뒤 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
           <div className="progress-track" aria-hidden="true"><div className="progress-bar" /></div>
         </div>
       </section>
@@ -313,6 +270,31 @@ const INITIAL_GUIDE: FaceGuideAssessment = {
   landmarks: [],
 };
 
+function mapCameraLandmarks(
+  points: FacePoint[],
+  video: HTMLVideoElement | null,
+  stage: HTMLElement | null,
+) {
+  if (!video?.videoWidth || !video.videoHeight || !stage || points.length === 0) {
+    return [];
+  }
+  const {height: stageHeight, width: stageWidth} = stage.getBoundingClientRect();
+  if (!stageWidth || !stageHeight) return [];
+  const scale = Math.max(
+    stageWidth / video.videoWidth,
+    stageHeight / video.videoHeight,
+  );
+  const displayedWidth = video.videoWidth * scale;
+  const displayedHeight = video.videoHeight * scale;
+  const offsetX = (stageWidth - displayedWidth) / 2;
+  const offsetY = (stageHeight - displayedHeight) / 2;
+  return points.map((point) => ({
+    ...point,
+    x: 1 - (offsetX + point.x * displayedWidth) / stageWidth,
+    y: (offsetY + point.y * displayedHeight) / stageHeight,
+  }));
+}
+
 function LiveCamera({
   onCapture,
   onClose,
@@ -322,13 +304,16 @@ function LiveCamera({
   onClose: () => void;
   onFallback: () => void;
 }) {
+  const stageRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
+  const readyFramesRef = useRef(0);
   const [guide, setGuide] = useState<FaceGuideAssessment>(INITIAL_GUIDE);
   const [cameraError, setCameraError] = useState("");
   const [videoReady, setVideoReady] = useState(false);
+  const [cameraPoints, setCameraPoints] = useState<FacePoint[]>([]);
 
   const stopCamera = useCallback(() => {
     if (frameRef.current !== null) {
@@ -357,9 +342,38 @@ function LiveCamera({
         lastDetectionAt = timestamp;
         try {
           const assessment = await assessCameraFrame(video, timestamp);
-          if (mountedRef.current) setGuide(assessment);
+          if (mountedRef.current) {
+            setCameraPoints(
+              mapCameraLandmarks(
+                assessment.landmarks,
+                video,
+                stageRef.current,
+              ),
+            );
+          }
+          if (assessment.ready) {
+            readyFramesRef.current += 1;
+            if (mountedRef.current) {
+              setGuide(
+                readyFramesRef.current >= 4
+                  ? assessment
+                  : {
+                      ...assessment,
+                      ready: false,
+                      status: "loading",
+                      message: `얼굴 위치를 확인하고 있어요 ${readyFramesRef.current}/4`,
+                    },
+              );
+            }
+          } else {
+            readyFramesRef.current = 0;
+            if (mountedRef.current) setGuide(assessment);
+          }
         } catch {
-          // 카메라 프리뷰는 유지하고 수동 촬영을 허용한다.
+          readyFramesRef.current = 0;
+          if (mountedRef.current) {
+            setCameraError("얼굴 가이드를 불러오지 못했어요. 사진에서 선택해 주세요.");
+          }
         } finally {
           analyzing = false;
         }
@@ -413,7 +427,7 @@ function LiveCamera({
 
   const capture = () => {
     const video = videoRef.current;
-    if (!video || !videoReady || video.videoWidth === 0) return;
+    if (!video || !videoReady || !guide.ready || video.videoWidth === 0) return;
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -435,7 +449,7 @@ function LiveCamera({
 
   return (
     <main className="camera-shell">
-      <section className="camera-stage">
+      <section ref={stageRef} className="camera-stage">
         <video
           ref={videoRef}
           className="camera-video"
@@ -444,6 +458,11 @@ function LiveCamera({
           playsInline
           aria-label="전면 카메라 미리보기"
         />
+        {cameraPoints.length > 0 ? (
+          <div className={`camera-face-mesh ${guide.ready ? "is-ready" : ""}`}>
+            <MeshOverlay points={cameraPoints} />
+          </div>
+        ) : null}
         <div className="camera-shade" aria-hidden="true">
           <div className={`camera-oval ${guide.ready ? "is-ready" : ""}`}>
             <span className="guide-corner corner-one" />
@@ -464,7 +483,7 @@ function LiveCamera({
         </button>
         <div className="camera-copy">
           <p className="camera-eyebrow">AURA FACE CAPTURE</p>
-          <h1>얼굴을 원 안에 맞춰 주세요</h1>
+          <h1>얼굴을 타원 안에 맞춰 주세요</h1>
           <p>정면을 보고 표정을 편하게 유지해 주세요.</p>
         </div>
         <div className="camera-controls">
@@ -487,7 +506,7 @@ function LiveCamera({
                 className={`camera-shutter ${guide.ready ? "is-ready" : ""}`}
                 type="button"
                 onClick={capture}
-                disabled={!videoReady}
+                disabled={!videoReady || !guide.ready}
                 aria-label="얼굴 사진 촬영">
                 <span />
               </button>
@@ -672,7 +691,7 @@ function Report({
           <div className="quality-row">
             <span className="quality-pill">얼굴 1명 감지</span>
             <span className="quality-pill">AWS Bedrock V2 분석</span>
-            <span className="quality-pill">AURA 계정에 저장</span>
+            <span className="quality-pill">분석 후 원본 삭제</span>
           </div>
           {result.quality.warnings.map((warning) => (
             <div className="notice" key={warning}>{warning}</div>
@@ -886,8 +905,8 @@ function Report({
 
       <p className="report-footer">
         본 결과는 한 장의 RGB 사진에서 계산한 뷰티 참고 정보입니다. TrueDepth·ARKit 깊이,
-        생체 인증, 의료 진단을 수행하지 않습니다. 사진과 보고서는 AURA 계정에 저장되며
-        앱에서 보고서 또는 계정을 삭제하면 삭제 절차가 시작됩니다.
+        생체 인증, 의료 진단을 수행하지 않습니다. 원본 사진은 분석 완료 후 삭제되며,
+        웹 체험 결과는 계정이나 서버 보고서 목록에 저장되지 않습니다.
       </p>
     </main>
   );
@@ -900,9 +919,7 @@ export function AuraReportExperience() {
   const [error, setError] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [progressCopy, setProgressCopy] = useState("얼굴 포인트를 찾고 있어요");
-  const [session, setSession] = useState<AuraWebSession | null>(null);
-  const [consentAccepted, setConsentAccepted] = useState<boolean | null>(null);
-  const [authBusy, setAuthBusy] = useState(true);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const activeObjectUrlRef = useRef("");
 
@@ -920,38 +937,6 @@ export function AuraReportExperience() {
       void preloadFaceAnalyzer().catch(() => undefined);
     }, 900);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const restore = async () => {
-      setAuthBusy(true);
-      try {
-        const nextSession = await completeAuraLogin();
-        if (!active) return;
-        setSession(nextSession);
-        if (nextSession) {
-          const accepted = await readAiConsent(nextSession);
-          if (active) setConsentAccepted(accepted);
-        } else {
-          setConsentAccepted(null);
-        }
-      } catch (authError) {
-        if (!active) return;
-        setError(
-          authError instanceof Error
-            ? authError.message
-            : "로그인을 완료하지 못했어요.",
-        );
-        setSession(loadAuraSession());
-      } finally {
-        if (active) setAuthBusy(false);
-      }
-    };
-    void restore();
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(
@@ -977,8 +962,8 @@ export function AuraReportExperience() {
   };
 
   const processPhoto = useCallback(async (file: Blob) => {
-    if (!session || !consentAccepted) {
-      setError("로그인과 외부 AI 처리 동의를 먼저 완료해 주세요.");
+    if (!consentAccepted) {
+      setError("외부 AI 사진 처리 동의를 먼저 확인해 주세요.");
       setStage("intro");
       return;
     }
@@ -1016,7 +1001,6 @@ export function AuraReportExperience() {
       };
       const backendReport = await runBedrockFaceAnalysis(
         file,
-        session,
         (progress) => setProgressCopy(progressCopy[progress]),
       );
       setResult(mapBedrockReport(backendReport, localResult));
@@ -1027,12 +1011,6 @@ export function AuraReportExperience() {
         analysisError instanceof Error ? analysisError.message : "";
       const networkFailure =
         /fetch|network|wasm|model|load/i.test(rawMessage);
-      const authExpired = /로그인이 만료/i.test(rawMessage);
-      if (authExpired) {
-        clearAuraSession();
-        setSession(null);
-        setConsentAccepted(null);
-      }
       setError(
         networkFailure
           ? "분석 엔진을 불러오지 못했어요. Wi-Fi나 모바일 데이터 연결을 확인한 뒤 다시 시도해 주세요."
@@ -1042,49 +1020,11 @@ export function AuraReportExperience() {
       );
       setStage("intro");
     }
-  }, [consentAccepted, session]);
+  }, [consentAccepted]);
 
-  const handleLogin = async (provider: SocialProvider) => {
-    setAuthBusy(true);
+  const handleAcceptConsent = () => {
     setError("");
-    try {
-      await beginAuraLogin(provider);
-    } catch (loginError) {
-      setError(
-        loginError instanceof Error
-          ? loginError.message
-          : "로그인을 시작하지 못했어요.",
-      );
-      setAuthBusy(false);
-    }
-  };
-
-  const handleAcceptConsent = async () => {
-    if (!session) return;
-    setAuthBusy(true);
-    setError("");
-    try {
-      const accepted = await acceptAiConsent(session);
-      setConsentAccepted(accepted);
-      if (!accepted) {
-        setError("외부 AI 처리 동의를 저장하지 못했어요. 다시 시도해 주세요.");
-      }
-    } catch (consentError) {
-      setError(
-        consentError instanceof Error
-          ? consentError.message
-          : "동의를 저장하지 못했어요.",
-      );
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleLogout = () => {
-    clearAuraSession();
-    setSession(null);
-    setConsentAccepted(null);
-    setError("");
+    setConsentAccepted(true);
   };
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
@@ -1116,12 +1056,8 @@ export function AuraReportExperience() {
             void preloadFaceAnalyzer().catch(() => undefined);
             void preloadCameraFaceGuide().catch(() => undefined);
           }}
-          onLogin={(provider) => void handleLogin(provider)}
-          onAcceptConsent={() => void handleAcceptConsent()}
-          onLogout={handleLogout}
-          session={session}
+          onAcceptConsent={handleAcceptConsent}
           consentAccepted={consentAccepted}
-          authBusy={authBusy}
           error={error}
           qrDataUrl={qrDataUrl}
         />

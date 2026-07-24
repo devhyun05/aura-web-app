@@ -28,6 +28,7 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
+  overflow-x: hidden;
   background:
     radial-gradient(circle at 8% 0%, rgba(205, 224, 214, 0.72), transparent 29rem),
     radial-gradient(circle at 96% 12%, rgba(215, 231, 235, 0.55), transparent 25rem),
@@ -517,11 +518,31 @@ button {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center center;
   transform: scaleX(-1);
+}
+
+.camera-face-mesh {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.52;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.camera-face-mesh.is-ready {
+  opacity: 0.9;
+}
+
+.camera-face-mesh .mesh-overlay {
+  filter: drop-shadow(0 0 3px rgba(69, 207, 222, 0.72));
 }
 
 .camera-shade {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: grid;
   place-items: center;
@@ -531,8 +552,9 @@ button {
 
 .camera-oval {
   position: relative;
-  width: min(68vw, 355px);
-  height: min(91vw, 470px);
+  width: clamp(230px, 68vw, 355px);
+  aspect-ratio: 0.755;
+  height: auto;
   max-height: 56dvh;
   border: 2px solid rgba(255, 255, 255, 0.72);
   border-radius: 48% 48% 45% 45%;
@@ -631,7 +653,7 @@ button {
 
 .camera-copy {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: max(80px, calc(env(safe-area-inset-top) + 62px));
   left: 24px;
   right: 24px;
@@ -1780,6 +1802,199 @@ button {
   }
 }
 
+@media (max-width: 600px) {
+  .app-shell {
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(34px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .brand-row {
+    min-height: 48px;
+  }
+
+  .privacy-chip {
+    max-width: 58vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .intro-grid {
+    gap: 14px;
+  }
+
+  .hero-panel {
+    min-height: 420px;
+    border-radius: 24px;
+    padding: 28px 22px;
+  }
+
+  .hero-title {
+    font-size: clamp(34px, 10.4vw, 42px);
+  }
+
+  .hero-copy {
+    max-width: none;
+    margin-top: 16px;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .scan-art {
+    display: none;
+  }
+
+  .feature-list {
+    right: 22px;
+    bottom: 25px;
+    left: 22px;
+    width: auto;
+  }
+
+  .upload-panel {
+    border-radius: 24px;
+    padding: 25px 20px;
+  }
+
+  .upload-title {
+    font-size: 25px;
+  }
+
+  .consent-complete {
+    padding-right: 17px;
+  }
+
+  .qr-card {
+    align-items: flex-start;
+  }
+
+  .camera-stage {
+    width: 100%;
+  }
+
+  .camera-copy {
+    top: max(72px, calc(env(safe-area-inset-top) + 54px));
+    right: 18px;
+    left: 18px;
+  }
+
+  .camera-copy h1 {
+    font-size: clamp(21px, 6.2vw, 28px);
+  }
+
+  .camera-oval {
+    width: min(70vw, 320px);
+    max-height: 52dvh;
+    transform: translateY(-1.5dvh);
+  }
+
+  .camera-controls {
+    right: 12px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 12px;
+  }
+
+  .camera-status {
+    max-width: calc(100vw - 32px);
+    min-height: 38px;
+    padding: 0 13px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .camera-shutter {
+    width: 72px;
+    height: 72px;
+    margin-top: 11px;
+  }
+
+  .camera-shutter span {
+    width: 56px;
+    height: 56px;
+  }
+
+  .analysis-card {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-image-wrap,
+  .analysis-image {
+    min-height: 310px;
+    max-height: 54dvh;
+  }
+
+  .analysis-copy {
+    padding: 24px 20px;
+  }
+
+  .report-topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .report-topbar > span {
+    display: none;
+  }
+
+  .report-kicker {
+    overflow: hidden;
+    font-size: 10px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .report-photo {
+    max-height: 72dvh;
+  }
+
+  .report-summary,
+  .report-card {
+    padding: 21px 18px;
+  }
+
+  .report-section {
+    margin-top: 34px;
+  }
+
+  .tone-lead,
+  .spectrum-grid,
+  .palette-columns,
+  .impression-card,
+  .looks-grid,
+  .skin-row,
+  .lane-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tone-lead .tone-orbit {
+    width: min(70%, 230px);
+    margin: 0 auto;
+  }
+
+  .impression-map {
+    width: min(78%, 260px);
+    margin: 22px auto 32px;
+  }
+
+  .skin-row {
+    gap: 8px;
+  }
+
+  .lane-card > p {
+    min-height: 0;
+  }
+
+  .share-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 430px) {
   .brand {
     font-size: 26px;
@@ -1791,19 +2006,15 @@ button {
   }
 
   .hero-panel {
-    min-height: 500px;
+    min-height: 420px;
   }
 
   .hero-title {
     font-size: 39px;
   }
 
-  .scan-art {
-    width: 47%;
-  }
-
   .feature-list {
-    width: 46%;
+    width: auto;
   }
 
   .summary-grid,

@@ -5,23 +5,10 @@ import type {
   StyleLook,
 } from "./faceAnalysis";
 
-// Keep browser requests same-origin. The server route forwards only the
-// authenticated AURA API calls to the existing CloudFront/ECS backend, so the
-// production backend does not need a broad browser CORS policy.
+// Browser requests remain same-origin. The server route adds the private
+// web-trial credential before forwarding to the existing CloudFront/ECS
+// backend, so the credential never reaches the browser.
 const API_BASE_URL = "/api/aura";
-const COGNITO_DOMAIN =
-  "https://ap-northeast-2qmib9sdys.auth.ap-northeast-2.amazoncognito.com";
-const COGNITO_CLIENT_ID = "4l7lgnscgj2ekujekc19np28sm";
-const SESSION_KEY = "aura-report-web-session-v1";
-const PKCE_KEY = "aura-report-web-pkce-v1";
-
-export type SocialProvider = "Google" | "SignInWithApple";
-
-export type AuraWebSession = {
-  accessToken: string;
-  expiresAt: number;
-  idToken?: string;
-};
 
 type ApiEnvelope<T> = {
   data?: T | null;
@@ -50,6 +37,14 @@ type BackendAnalysisJob = {
   summary?: string | null;
   tags?: string[] | null;
   toneSummary?: string | null;
+};
+
+type WebTrialJob = {
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  id?: string | null;
+  result?: Record<string, unknown> | null;
+  status?: "queued" | "processing" | "completed" | "failed" | null;
 };
 
 export type AnalysisProgress =
@@ -82,125 +77,8 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function base64Url(bytes: Uint8Array) {
-  let binary = "";
-  bytes.forEach((byte) => {
-    binary += String.fromCharCode(byte);
-  });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-async function sha256Base64Url(value: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return base64Url(new Uint8Array(digest));
-}
-
-function redirectUri() {
-  return `${window.location.origin}/`;
-}
-
-export function loadAuraSession(): AuraWebSession | null {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const session = JSON.parse(raw) as AuraWebSession;
-    if (
-      !session.accessToken ||
-      typeof session.expiresAt !== "number" ||
-      session.expiresAt <= Date.now() + 30_000
-    ) {
-      sessionStorage.removeItem(SESSION_KEY);
-      return null;
-    }
-    return session;
-  } catch {
-    sessionStorage.removeItem(SESSION_KEY);
-    return null;
-  }
-}
-
-export function clearAuraSession() {
-  sessionStorage.removeItem(SESSION_KEY);
-}
-
-export async function beginAuraLogin(provider: SocialProvider) {
-  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(64)));
-  const challenge = await sha256Base64Url(verifier);
-  const state = base64Url(crypto.getRandomValues(new Uint8Array(24)));
-  sessionStorage.setItem(PKCE_KEY, JSON.stringify({state, verifier}));
-
-  const url = new URL(`${COGNITO_DOMAIN}/oauth2/authorize`);
-  url.search = new URLSearchParams({
-    client_id: COGNITO_CLIENT_ID,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    identity_provider: provider,
-    prompt: "select_account",
-    redirect_uri: redirectUri(),
-    response_type: "code",
-    scope: "openid email profile",
-    state,
-  }).toString();
-  window.location.assign(url);
-}
-
-export async function completeAuraLogin(): Promise<AuraWebSession | null> {
-  const url = new URL(window.location.href);
-  const code = url.searchParams.get("code");
-  const returnedState = url.searchParams.get("state");
-  const oauthError = url.searchParams.get("error");
-  if (!code && !oauthError) return loadAuraSession();
-  if (oauthError) {
-    const description =
-      url.searchParams.get("error_description") ?? "로그인을 완료하지 못했어요.";
-    window.history.replaceState({}, "", redirectUri());
-    throw new Error(description);
-  }
-
-  const rawPkce = sessionStorage.getItem(PKCE_KEY);
-  sessionStorage.removeItem(PKCE_KEY);
-  if (!rawPkce) throw new Error("로그인 확인 정보가 만료됐어요. 다시 로그인해 주세요.");
-  const pkce = JSON.parse(rawPkce) as {state?: string; verifier?: string};
-  if (!pkce.verifier || !pkce.state || pkce.state !== returnedState) {
-    throw new Error("로그인 요청을 확인하지 못했어요. 다시 로그인해 주세요.");
-  }
-
-  const response = await fetch(`${COGNITO_DOMAIN}/oauth2/token`, {
-    body: new URLSearchParams({
-      client_id: COGNITO_CLIENT_ID,
-      code,
-      code_verifier: pkce.verifier,
-      grant_type: "authorization_code",
-      redirect_uri: redirectUri(),
-    }),
-    headers: {"Content-Type": "application/x-www-form-urlencoded"},
-    method: "POST",
-  });
-  const payload = (await response.json()) as {
-    access_token?: string;
-    error_description?: string;
-    expires_in?: number;
-    id_token?: string;
-  };
-  if (!response.ok || !payload.access_token) {
-    throw new Error(payload.error_description ?? "로그인 토큰을 받지 못했어요.");
-  }
-  const session: AuraWebSession = {
-    accessToken: payload.access_token,
-    expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000,
-    idToken: payload.id_token,
-  };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  window.history.replaceState({}, "", redirectUri());
-  return session;
-}
-
 async function backendRequest<T>(
   path: string,
-  session: AuraWebSession,
   init: Omit<RequestInit, "body"> & {body?: unknown} = {},
 ): Promise<T> {
   const response = await fetch(`${API_BASE_URL}/${path.replace(/^\/+/, "")}`, {
@@ -208,7 +86,6 @@ async function backendRequest<T>(
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${session.accessToken}`,
       ...(init.body === undefined ? {} : {"Content-Type": "application/json"}),
       ...init.headers,
     },
@@ -223,46 +100,19 @@ async function backendRequest<T>(
     const code = envelope?.error?.code;
     const message =
       code === "AI_DATA_CONSENT_REQUIRED"
-        ? "외부 AI 처리 동의가 필요해요."
-        : response.status === 401
-          ? "로그인이 만료됐어요. 다시 로그인해 주세요."
-          : envelope?.error?.message || "AURA 서버 요청을 완료하지 못했어요.";
+        ? "외부 AI 사진 처리 동의가 필요해요."
+        : code === "WEB_TRIAL_RATE_LIMITED"
+          ? "체험 횟수를 모두 사용했어요. 잠시 후 다시 시도해 주세요."
+          : code === "WEB_TRIAL_BUSY"
+            ? "현재 분석 요청이 많아요. 잠시 후 다시 시도해 주세요."
+            : envelope?.error?.message || "AURA 서버 요청을 완료하지 못했어요.";
     throw new Error(message);
   }
   if (!envelope?.data) throw new Error("AURA 서버 응답이 비어 있어요.");
   return envelope.data;
 }
 
-export async function readAiConsent(session: AuraWebSession) {
-  const response = await backendRequest<{
-    consent: {accepted?: boolean; version?: string};
-  }>("privacy/ai-consent", session);
-  return response.consent.accepted === true;
-}
-
-export async function acceptAiConsent(session: AuraWebSession) {
-  const response = await backendRequest<{
-    consent: {accepted?: boolean; version?: string};
-  }>("privacy/ai-consent", session, {
-    body: {accepted: true},
-    method: "PUT",
-  });
-  return response.consent.accepted === true;
-}
-
-async function imageDimensions(blob: Blob) {
-  if (typeof createImageBitmap === "function") {
-    try {
-      const bitmap = await createImageBitmap(blob);
-      const dimensions = {height: bitmap.height, width: bitmap.width};
-      bitmap.close();
-      return dimensions;
-    } catch {
-      // Older iOS Safari versions can expose createImageBitmap but still fail
-      // for HEIC-derived or camera JPEG blobs. Fall through to HTMLImageElement.
-    }
-  }
-
+async function normalizeAnalysisImage(blob: Blob): Promise<Blob> {
   const objectUrl = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -272,84 +122,32 @@ async function imageDimensions(blob: Blob) {
     if (!image.naturalWidth || !image.naturalHeight) {
       throw new Error("사진 크기를 확인하지 못했어요.");
     }
-    return {height: image.naturalHeight, width: image.naturalWidth};
+    const maxEdge = 1_600;
+    const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("사진 변환을 준비하지 못했어요.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const normalized = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.86);
+    });
+    if (!normalized) throw new Error("사진을 분석용으로 변환하지 못했어요.");
+    return normalized;
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
 }
 
-async function uploadCapture(blob: Blob, session: AuraWebSession) {
-  const {height, width} = await imageDimensions(blob);
-  const contentType = blob.type || "image/jpeg";
-  const {upload} = await backendRequest<{
-    upload: {
-      bucket: string;
-      cacheControl?: string | null;
-      cdnUrl?: string | null;
-      contentType: string;
-      headers?: Record<string, string> | null;
-      method: "PUT";
-      objectKey: string;
-      uploadId: string;
-      uploadUrl: string;
-    };
-  }>("media/presigned-upload", session, {
-    body: {
-      byteSize: blob.size,
-      contentType,
-      height,
-      mediaKind: "capture",
-      originalFilename: `aura-web-${Date.now()}.jpg`,
-      source: "camera",
-      width,
-    },
-    method: "POST",
-  });
-
-  const uploadResponse = await fetch(upload.uploadUrl, {
-    body: blob,
-    headers:
-      upload.headers && Object.keys(upload.headers).length > 0
-        ? upload.headers
-        : {
-            ...(upload.cacheControl ? {"Cache-Control": upload.cacheControl} : {}),
-            "Content-Type": contentType,
-          },
-    method: upload.method,
-  });
-  if (!uploadResponse.ok) {
-    throw new Error("얼굴 사진 업로드를 완료하지 못했어요. 다시 시도해 주세요.");
+async function blobBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const chunkSize = 32_768;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
-
-  const {media} = await backendRequest<{
-    media: {
-      bucket: string;
-      cdnUrl?: string | null;
-      id: string;
-      objectKey: string;
-    };
-  }>("media/complete-upload", session, {
-    body: {uploadId: upload.uploadId},
-    method: "POST",
-  });
-  const {photoCapture} = await backendRequest<{
-    photoCapture: {id: string};
-  }>("photo-captures", session, {
-    body: {
-      captureType: "face_analysis",
-      devicePayload: {
-        height,
-        originalFilename: `aura-web-${Date.now()}.jpg`,
-        sourceUri: "web-camera",
-        width,
-      },
-      mediaId: media.id,
-      source: "camera",
-    },
-    method: "POST",
-  });
-
-  return {contentType, media, photoCaptureId: photoCapture.id};
+  return btoa(binary);
 }
 
 function sleep(milliseconds: number) {
@@ -358,31 +156,22 @@ function sleep(milliseconds: number) {
 
 export async function runBedrockFaceAnalysis(
   blob: Blob,
-  session: AuraWebSession,
   onProgress: (progress: AnalysisProgress) => void,
 ) {
   onProgress("uploading");
-  const capture = await uploadCapture(blob, session);
+  const normalized = await normalizeAnalysisImage(blob);
+  if (normalized.size > 5_000_000) {
+    throw new Error("분석용 사진은 5MB 이하로 준비해 주세요.");
+  }
+  const imageBase64 = await blobBase64(normalized);
   onProgress("queued");
-  const {job} = await backendRequest<{job: BackendAnalysisJob}>(
-    "analysis/jobs",
-    session,
+  const {job} = await backendRequest<{job: WebTrialJob}>(
+    "web-trial/face-analysis/jobs",
     {
       body: {
-        environmentLabel: "웹 QR 체험",
-        photoCaptureId: capture.photoCaptureId,
-        previewMediaId: capture.media.id,
-        reportTitle: "맞춤 분석 보고서",
-        requestPayload: {
-          bucket: capture.media.bucket,
-          contentType: capture.contentType,
-          objectKey: capture.media.objectKey,
-          source: "camera",
-          task: "face_makeup_recommendation_report_v1",
-        },
-        runImmediately: true,
-        sourceMediaId: capture.media.id,
-        title: "AI 맞춤 메이크업 분석",
+        consentAccepted: true,
+        contentType: "image/jpeg",
+        imageBase64,
       },
       method: "POST",
     },
@@ -392,22 +181,21 @@ export async function runBedrockFaceAnalysis(
   const startedAt = Date.now();
   while (Date.now() - startedAt < 180_000) {
     await sleep(Date.now() - startedAt < 18_000 ? 2_000 : 3_000);
-    const {report} = await backendRequest<{report: BackendAnalysisJob}>(
-      `analysis/reports/${job.id}?clientElapsedMs=${Date.now() - startedAt}`,
-      session,
+    const {job: current} = await backendRequest<{job: WebTrialJob}>(
+      `web-trial/face-analysis/jobs/${job.id}`,
     );
-    if (report.status === "failed") {
-      throw new Error(report.errorMessage || "AI 얼굴 분석을 완료하지 못했어요.");
+    if (current.status === "failed") {
+      throw new Error(current.errorMessage || "AI 얼굴 분석을 완료하지 못했어요.");
     }
-    if (report.status === "completed") {
+    if (current.status === "completed" && current.result) {
       onProgress("completed");
-      return report;
+      return {
+        id: current.id,
+        status: "completed",
+        detailPayload: {result: current.result},
+      } satisfies BackendAnalysisJob;
     }
-    const result = record(report.detailPayload?.result);
-    const faceV2 = record(result.faceAnalysisV2);
-    const pipeline = record(faceV2.pipeline);
-    const consulting = record(pipeline.aiConsulting);
-    onProgress(consulting.status === "processing" ? "styling" : "analyzing");
+    onProgress(Date.now() - startedAt > 18_000 ? "styling" : "analyzing");
   }
   throw new Error("분석 시간이 길어지고 있어요. 잠시 후 다시 시도해 주세요.");
 }
