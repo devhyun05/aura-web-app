@@ -33,11 +33,13 @@ test("server-renders the AURA report experience", async () => {
   const html = await response.text();
   assert.match(html, /<html lang="ko">/i);
   assert.match(html, /<title>AURA 사진 기반 얼굴 분석 체험<\/title>/i);
-  assert.match(html, /정면 사진 한 장이면/);
-  assert.match(html, /AURA AWS 백엔드와 Amazon Bedrock/);
-  assert.match(html, /동의하고 시작/);
-  assert.match(html, /카메라로 촬영/);
-  assert.match(html, /이미지 첨부/);
+  assert.match(html, /AURA 얼굴 보고서 생성/);
+  assert.match(
+    html,
+    /촬영한 얼굴 사진은 보고서 분석을 위해 AURA 서버 및 외부 AI 서비스로/,
+  );
+  assert.match(html, /사진 촬영/);
+  assert.doesNotMatch(html, /AWS|Bedrock|원본 미저장|이미지 첨부/);
   assert.doesNotMatch(html, /Your site is taking shape|codex-preview|SkeletonPreview/);
 });
 
@@ -53,9 +55,9 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   ]);
 
   assert.match(experience, /facingMode:\s*"user"/);
-  assert.match(experience, /외부 AI 분석 동의/);
+  assert.match(experience, /촬영한 얼굴 사진은 보고서 분석을 위해 AURA 서버 및 외부 AI 서비스로/);
   assert.doesNotMatch(experience, /function QrCard/);
-  assert.match(experience, /accept="image\/\*"/);
+  assert.doesNotMatch(experience, /accept="image\/\*"/);
   assert.match(experience, /20 \* 1024 \* 1024/);
   assert.match(experience, /URL\.revokeObjectURL/);
   assert.doesNotMatch(experience, /\bfetch\s*\(/);
@@ -71,8 +73,8 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(experience, /컬러 반사 강도/);
   assert.match(experience, /ellipse at 50% 4%/);
   assert.match(experience, /quick-start-shell/);
-  assert.match(experience, /카메라로 촬영/);
-  assert.match(experience, /이미지 첨부/);
+  assert.match(experience, /사진 촬영/);
+  assert.doesNotMatch(experience, /이미지 첨부|원본 미저장|AWS Bedrock/);
   assert.match(experience, /import\("qrcode"\)/);
   assert.match(experience, /한 줄 요약/);
   assert.match(experience, /데일리 메이크업 추천/);

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ChangeEvent,
   ReactNode,
   useCallback,
   useEffect,
@@ -101,16 +100,6 @@ function CameraIcon() {
     <svg className="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M8.5 6.5 10 4h4l1.5 2.5H19A2 2 0 0 1 21 8.5V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
       <circle cx="12" cy="13" r="3.5" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
-function ImageIcon() {
-  return (
-    <svg className="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="8.5" cy="9" r="1.5" fill="currentColor" />
-      <path d="m5 18 4.5-4.5 3 3 2.5-2.5 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -502,69 +491,31 @@ function AppHeader() {
   return (
     <header className="brand-row">
       <div className="brand" aria-label="AURA">AURA</div>
-      <div className="privacy-chip">
-        <span className="chip-dot" aria-hidden="true" />
-        AWS Bedrock 맞춤 분석
-      </div>
     </header>
   );
 }
 
 function Intro({
   onCamera,
-  onLibrary,
   onPrepare,
-  onAcceptConsent,
-  consentAccepted,
   error,
 }: {
   onCamera: () => void;
-  onLibrary: () => void;
   onPrepare: () => void;
-  onAcceptConsent: () => void;
-  consentAccepted: boolean;
   error: string;
 }) {
   return (
     <main className="quick-start-shell">
       <section className="quick-start-card">
         <div className="quick-start-copy">
-          <span className="quick-start-kicker">
-            <span aria-hidden="true" />
-            로그인 없이 바로 체험
-          </span>
-          <h1>정면 사진 한 장이면<br />충분해요</h1>
-          <p>촬영하거나 이미지를 첨부하면 얼굴 구획과 퍼스널 컬러를 분석해요.</p>
-          <div className="quick-start-meta" aria-label="체험 정보">
-            <span>1장 촬영</span>
-            <span>약 20–60초</span>
-            <span>원본 미저장</span>
-          </div>
+          <h1>AURA 얼굴 보고서 생성</h1>
+          <p>
+            촬영한 얼굴 사진은 보고서 분석을 위해 AURA 서버 및 외부 AI 서비스로
+            전송됩니다.
+          </p>
         </div>
 
         <div className="quick-start-actions">
-          {consentAccepted ? (
-            <div className="quick-consent-complete">
-              <span aria-hidden="true">✓</span>
-              AI 분석 동의 완료 · 원본 사진은 저장하지 않아요.
-            </div>
-          ) : (
-            <div className="quick-consent">
-              <div>
-                <strong>외부 AI 분석 동의</strong>
-                <p>
-                  사진을 AURA AWS 백엔드와 Amazon Bedrock에 전송해 결과를 만들며,
-                  원본은 저장하지 않아요.
-                </p>
-              </div>
-              <button
-                className="consent-action"
-                type="button"
-                onClick={onAcceptConsent}>
-                동의하고 시작
-              </button>
-            </div>
-          )}
           {error ? <div className="error-banner" role="alert">{error}</div> : null}
           <div className="quick-action-grid">
             <button
@@ -572,25 +523,11 @@ function Intro({
               type="button"
               onPointerDown={onPrepare}
               onFocus={onPrepare}
-              onClick={onCamera}
-              disabled={!consentAccepted}>
+              onClick={onCamera}>
               <CameraIcon />
-              카메라로 촬영
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              onPointerDown={onPrepare}
-              onFocus={onPrepare}
-              onClick={onLibrary}
-              disabled={!consentAccepted}>
-              <ImageIcon />
-              이미지 첨부
+              사진 촬영
             </button>
           </div>
-          <p className="quick-fine-print">
-            RGB 사진 기반 웹 체험이며 TrueDepth·실시간 AR은 포함하지 않아요.
-          </p>
         </div>
       </section>
     </main>
@@ -609,7 +546,7 @@ function Analyzing({imageUrl, progressCopy}: {imageUrl: string; progressCopy: st
         </div>
         <div className="analysis-copy">
           <h2>{progressCopy}</h2>
-          <p>AURA 서버 메모리에서 사진을 처리하며 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
+          <p>얼굴 특징을 분석해 맞춤 보고서를 만들고 있어요. 잠시만 기다려 주세요.</p>
           <div className="progress-track" aria-hidden="true"><div className="progress-bar" /></div>
         </div>
       </section>
@@ -652,11 +589,11 @@ function mapCameraLandmarks(
 function LiveCamera({
   onCapture,
   onClose,
-  onFallback,
+  onRetry,
 }: {
   onCapture: (blob: Blob) => void;
   onClose: () => void;
-  onFallback: () => void;
+  onRetry: () => void;
 }) {
   const stageRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -747,7 +684,7 @@ function LiveCamera({
           readyFramesRef.current = 0;
           detectionErrorsRef.current += 1;
           if (mountedRef.current && detectionErrorsRef.current >= 3) {
-            setCameraError("얼굴 가이드를 불러오지 못했어요. 사진에서 선택해 주세요.");
+            setCameraError("얼굴 가이드를 불러오지 못했어요. 카메라를 다시 열어 주세요.");
           }
         } finally {
           analyzing = false;
@@ -797,7 +734,7 @@ function LiveCamera({
         void preloadFaceAnalyzer().catch(() => undefined);
       } catch {
         setCameraError(
-          "카메라 권한을 허용하지 않았거나 카메라를 열 수 없어요. 사진에서 선택해 주세요.",
+          "카메라 권한을 허용하지 않았거나 카메라를 열 수 없어요. 권한을 확인한 뒤 다시 시도해 주세요.",
         );
       }
     };
@@ -878,8 +815,8 @@ function LiveCamera({
           {cameraError ? (
             <>
               <div className="camera-error" role="alert">{cameraError}</div>
-              <button className="camera-fallback" type="button" onClick={onFallback}>
-                사진에서 선택
+              <button className="camera-fallback" type="button" onClick={onRetry}>
+                다시 시도
               </button>
             </>
           ) : (
@@ -1327,8 +1264,7 @@ function Report({
 
       <p className="report-footer">
         본 결과는 한 장의 RGB 사진에서 계산한 뷰티 참고 정보입니다. TrueDepth·ARKit 깊이,
-        생체 인증, 의료 진단을 수행하지 않습니다. 원본 사진은 서버 저장소에 보관하지
-        않으며, 웹 체험 결과는 계정이나 서버 보고서 목록에 저장되지 않습니다.
+        생체 인증, 의료 진단을 수행하지 않습니다.
       </p>
     </main>
   );
@@ -1341,8 +1277,6 @@ export function AuraReportExperience() {
   const [error, setError] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [progressCopy, setProgressCopy] = useState("얼굴 포인트를 찾고 있어요");
-  const [consentAccepted, setConsentAccepted] = useState(false);
-  const libraryInputRef = useRef<HTMLInputElement>(null);
   const activeObjectUrlRef = useRef("");
 
   useEffect(() => {
@@ -1390,11 +1324,6 @@ export function AuraReportExperience() {
   };
 
   const processPhoto = useCallback(async (file: Blob) => {
-    if (!consentAccepted) {
-      setError("외부 AI 사진 처리 동의를 먼저 확인해 주세요.");
-      setStage("intro");
-      return;
-    }
     if (!file.type.startsWith("image/")) {
       setError("이미지 파일만 선택할 수 있어요.");
       return;
@@ -1421,8 +1350,8 @@ export function AuraReportExperience() {
       setProgressCopy("얼굴이 정면으로 잘 보이는지 확인하고 있어요");
       const localResult = await analyzeFacePhoto(image);
       const progressCopy: Record<AnalysisProgress, string> = {
-        uploading: "얼굴 사진을 안전하게 전송하고 있어요",
-        queued: "AWS Bedrock 분석을 시작하고 있어요",
+        uploading: "사진 분석을 준비하고 있어요",
+        queued: "얼굴 보고서 생성을 시작하고 있어요",
         analyzing: "얼굴 특징과 퍼스널 컬러를 분석하고 있어요",
         styling: "맞춤 스타일링과 메이크업을 완성하고 있어요",
         completed: "전체 보고서를 정리하고 있어요",
@@ -1448,44 +1377,21 @@ export function AuraReportExperience() {
       );
       setStage("intro");
     }
-  }, [consentAccepted]);
-
-  const handleAcceptConsent = () => {
-    setError("");
-    setConsentAccepted(true);
-  };
-
-  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    void processPhoto(file);
-  };
+  }, []);
 
   return (
     <div className="app-shell">
       {stage !== "camera" ? <AppHeader /> : null}
-      <input
-        ref={libraryInputRef}
-        className="sr-only"
-        type="file"
-        accept="image/*"
-        aria-label="사진 보관함에서 얼굴 사진 선택"
-        onChange={handleFile}
-      />
       {stage === "intro" ? (
         <Intro
           onCamera={() => {
             setError("");
             setStage("camera");
           }}
-          onLibrary={() => libraryInputRef.current?.click()}
           onPrepare={() => {
             void preloadFaceAnalyzer().catch(() => undefined);
             void preloadCameraFaceGuide().catch(() => undefined);
           }}
-          onAcceptConsent={handleAcceptConsent}
-          consentAccepted={consentAccepted}
           error={error}
         />
       ) : null}
@@ -1493,9 +1399,8 @@ export function AuraReportExperience() {
         <LiveCamera
           onCapture={(blob) => void processPhoto(blob)}
           onClose={() => setStage("intro")}
-          onFallback={() => {
+          onRetry={() => {
             setStage("intro");
-            window.setTimeout(() => libraryInputRef.current?.click(), 0);
           }}
         />
       ) : null}
