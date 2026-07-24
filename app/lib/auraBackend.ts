@@ -200,31 +200,113 @@ export async function runBedrockFaceAnalysis(
   throw new Error("분석 시간이 길어지고 있어요. 잠시 후 다시 시도해 주세요.");
 }
 
-const DEFAULT_PALETTES: Record<string, {avoid: string[]; good: string[]}> = {
-  spring: {
-    good: ["#F4C4A6", "#E99D83", "#D9836D", "#F4D9A8", "#A7B58B"],
-    avoid: ["#6D4A79", "#334B74", "#8A2F55", "#1F2738"],
+type PersonalColorDefinition = {
+  avoid: string[];
+  good: string[];
+  label: string;
+};
+
+const PERSONAL_COLOR_DEFINITIONS: Record<string, PersonalColorDefinition> = {
+  spring_light: {
+    label: "봄 라이트",
+    good: ["#F6C7A9", "#F29D8F", "#F7DDA4", "#B8C98F", "#FFD2C4"],
+    avoid: ["#5E4B72", "#243B63", "#762746", "#252936"],
   },
-  summer: {
-    good: ["#D8B5BE", "#B9879D", "#9A86A8", "#C9D4E4", "#8C9AAF"],
-    avoid: ["#E38131", "#8C532E", "#B29A26", "#191A20"],
+  spring_bright: {
+    label: "봄 브라이트",
+    good: ["#FF6F61", "#FFB000", "#35B7A0", "#9BCB3B", "#FF79A8"],
+    avoid: ["#8B7D86", "#766A62", "#5E6371", "#8A6F79"],
   },
-  autumn: {
-    good: ["#C69B7B", "#A96F58", "#845844", "#B49A72", "#7E8264"],
-    avoid: ["#B6D7ED", "#E7B8D6", "#887AC0", "#F6EFF7"],
+  spring_true: {
+    label: "봄 트루",
+    good: ["#F47C62", "#E9A23B", "#7FAF61", "#F4C15D", "#D98C68"],
+    avoid: ["#6B557B", "#405D82", "#A9A4B2", "#4B4652"],
   },
-  winter: {
-    good: ["#76445C", "#9C4968", "#3E4255", "#B06B83", "#D9CBD8"],
-    avoid: ["#C9A36A", "#C87843", "#A49A58", "#E4C39A"],
+  summer_light: {
+    label: "여름 라이트",
+    good: ["#E7BFCB", "#CBBDE5", "#BFD7EC", "#BFDCD3", "#D8C8C6"],
+    avoid: ["#E0792F", "#8B4E27", "#A68B1D", "#181A22"],
+  },
+  summer_true: {
+    label: "여름 트루",
+    good: ["#C78EA3", "#9E96C5", "#7893B5", "#A95478", "#88B8B2"],
+    avoid: ["#D98A35", "#9B5C2E", "#B59A32", "#3A2B26"],
+  },
+  summer_muted: {
+    label: "여름 뮤트",
+    good: ["#AD8290", "#A993A8", "#7D899E", "#94A395", "#9A8780"],
+    avoid: ["#F18431", "#C49219", "#242731", "#8B3B2C"],
+  },
+  autumn_muted: {
+    label: "가을 뮤트",
+    good: ["#B57D65", "#8C8268", "#A28B6D", "#6F8A7C", "#9A7468"],
+    avoid: ["#B8DAEE", "#E5BADC", "#8C7BC3", "#F4EFF7"],
+  },
+  autumn_true: {
+    label: "가을 트루",
+    good: ["#B85F3F", "#7D7B3B", "#C69A35", "#944C39", "#A47D55"],
+    avoid: ["#B9D9F0", "#E9C7E4", "#8377C2", "#F5F0F8"],
+  },
+  autumn_deep: {
+    label: "가을 딥",
+    good: ["#563A2F", "#6B2E36", "#334F3B", "#31575A", "#A15C36"],
+    avoid: ["#C6E2F1", "#F0CDE5", "#B9A7E0", "#F5EFE6"],
+  },
+  winter_bright: {
+    label: "겨울 브라이트",
+    good: ["#E5006D", "#2457D6", "#008D71", "#F4B8D2", "#171A22"],
+    avoid: ["#C79E69", "#C67B48", "#9C945B", "#D9B98F"],
+  },
+  winter_true: {
+    label: "겨울 트루",
+    good: ["#C91F42", "#2749A5", "#A3267A", "#243553", "#D9E2EB"],
+    avoid: ["#D0A46C", "#C67A42", "#A9A05F", "#E5C59D"],
+  },
+  winter_deep: {
+    label: "겨울 딥",
+    good: ["#611F3A", "#54304F", "#2E3443", "#1F3452", "#24483D"],
+    avoid: ["#D4AA73", "#D18B53", "#AAA263", "#E8CDA9"],
   },
 };
 
+const PERSONAL_COLOR_ALIASES: Record<string, string> = {
+  "봄 라이트": "spring_light",
+  "봄 브라이트": "spring_bright",
+  "봄 트루": "spring_true",
+  "여름 라이트": "summer_light",
+  "여름 쿨 라이트": "summer_light",
+  "여름 트루": "summer_true",
+  "여름 쿨": "summer_true",
+  "여름 뮤트": "summer_muted",
+  "가을 뮤트": "autumn_muted",
+  "가을 트루": "autumn_true",
+  "가을 딥": "autumn_deep",
+  "겨울 브라이트": "winter_bright",
+  "겨울 트루": "winter_true",
+  "겨울 쿨": "winter_true",
+  "겨울 딥": "winter_deep",
+};
+
+function personalColorKey(value: string) {
+  const compact = value
+    .trim()
+    .toLowerCase()
+    .replace(/방향/g, "")
+    .replace(/[-\s]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (PERSONAL_COLOR_DEFINITIONS[compact]) return compact;
+  const korean = value.replace(/방향/g, "").replace(/\s+/g, " ").trim();
+  return PERSONAL_COLOR_ALIASES[korean] ?? null;
+}
+
+function normalizePersonalColorLabel(value: string, fallback: string) {
+  const key = personalColorKey(value);
+  return key ? PERSONAL_COLOR_DEFINITIONS[key].label : value || fallback;
+}
+
 function paletteFor(label: string) {
-  const normalized = label.toLowerCase();
-  if (normalized.includes("봄") || normalized.includes("spring")) return DEFAULT_PALETTES.spring;
-  if (normalized.includes("가을") || normalized.includes("autumn")) return DEFAULT_PALETTES.autumn;
-  if (normalized.includes("겨울") || normalized.includes("winter")) return DEFAULT_PALETTES.winter;
-  return DEFAULT_PALETTES.summer;
+  const key = personalColorKey(label) ?? "summer_light";
+  return PERSONAL_COLOR_DEFINITIONS[key];
 }
 
 function backendAxis(value: unknown, fallback: SpectrumAxis): SpectrumAxis {
@@ -341,24 +423,35 @@ export function mapBedrockReport(
       ? consulting.tags.filter((item): item is string => typeof item === "string").slice(0, 4)
       : local.impression.keywords;
 
-  const backendToneLabel = text(
+  const rawToneLabel = text(
     result.personalColor,
     report.personalColor,
     personalColor.subtype,
     personalColor.season,
     local.tone.label,
   );
-  const rawToneSecondary = text(
+  const backendToneLabel = normalizePersonalColorLabel(rawToneLabel, local.tone.label);
+  const rawToneSecondary = normalizePersonalColorLabel(text(
     personalColor.borderTone,
     local.tone.secondaryLabel,
-  );
+  ), local.tone.secondaryLabel);
   const backendToneSecondary =
     rawToneSecondary && rawToneSecondary !== backendToneLabel
       ? rawToneSecondary
       : local.tone.secondaryLabel;
-  const toneConfidence = Math.round(
-    clamp((numberValue(colorAxes.confidence) ?? local.tone.confidence / 100) * 100, 0, 100),
-  );
+  const rawToneConfidence =
+    numberValue(colorAxes.confidence)
+    ?? numberValue(personalColor.measurementConfidence);
+  const normalizedToneConfidence =
+    rawToneConfidence === null
+      ? null
+      : rawToneConfidence <= 1
+        ? rawToneConfidence * 100
+        : rawToneConfidence;
+  const toneConfidence =
+    normalizedToneConfidence === null
+      ? null
+      : Math.round(clamp(normalizedToneConfidence, 0, 100));
   const palette = paletteFor(backendToneLabel);
   const profile = record(faceV2.faceProfile);
   const metricAxis = (key: string, fallback: SpectrumAxis) => {
@@ -487,13 +580,7 @@ export function mapBedrockReport(
       ),
       palette: palette.good,
       avoidPalette: palette.avoid,
-      probabilities: [
-        {label: backendToneLabel, ratio: toneConfidence / 100},
-        {
-          label: backendToneSecondary,
-          ratio: Math.max(0.08, (1 - toneConfidence / 100) * 0.62),
-        },
-      ],
+      probabilities: [],
       axes: toneAxes,
     },
     features,

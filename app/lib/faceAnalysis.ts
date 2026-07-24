@@ -60,7 +60,7 @@ export type PhotoAnalysis = {
     secondaryLabel: string;
     temperature: string;
     brightness: string;
-    confidence: number;
+    confidence: number | null;
     description: string;
     palette: string[];
     avoidPalette: string[];
@@ -119,6 +119,12 @@ type FaceLandmarkerLike = {
   ) => DetectionResult;
 };
 
+const FACE_BOUNDARY_INDICES = [
+  10, 109, 67, 103, 54, 21, 162, 127, 234, 93, 132, 58, 172, 136, 150,
+  149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454,
+  356, 389, 251, 284, 332, 297, 338,
+] as const;
+
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 const MODEL_URL =
@@ -169,9 +175,9 @@ async function createLandmarker(runningMode: "IMAGE" | "VIDEO") {
     },
     runningMode,
     numFaces: 2,
-    minFaceDetectionConfidence: 0.55,
-    minFacePresenceConfidence: 0.55,
-    minTrackingConfidence: 0.55,
+    minFaceDetectionConfidence: 0.45,
+    minFacePresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
   };
 
   try {
@@ -248,8 +254,12 @@ export async function assessCameraFrame(
     };
   }
 
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
+  const boundaryPoints = FACE_BOUNDARY_INDICES
+    .map((index) => points[index])
+    .filter((point): point is FacePoint => Boolean(point));
+  const measuredPoints = boundaryPoints.length > 20 ? boundaryPoints : points;
+  const xs = measuredPoints.map((point) => point.x);
+  const ys = measuredPoints.map((point) => point.y);
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
@@ -266,7 +276,7 @@ export async function assessCameraFrame(
   const eyeCenterX = ((points[33]?.x ?? centerX) + (points[263]?.x ?? centerX)) / 2;
   const noseOffset = Math.abs((points[1]?.x ?? centerX) - eyeCenterX) / eyeDistance;
 
-  if (height < 0.36 || width < 0.25) {
+  if (height < 0.3 || width < 0.21) {
     return {
       ready: false,
       status: "too-far",
@@ -274,7 +284,7 @@ export async function assessCameraFrame(
       landmarks: points,
     };
   }
-  if (height > 0.7 || width > 0.58) {
+  if (height > 0.82 || width > 0.7) {
     return {
       ready: false,
       status: "too-close",
@@ -283,21 +293,21 @@ export async function assessCameraFrame(
     };
   }
   if (
-    minX < 0.18
-    || maxX > 0.82
-    || minY < 0.12
-    || maxY > 0.84
-    || Math.abs(centerX - 0.5) > 0.075
-    || Math.abs(centerY - 0.48) > 0.09
+    minX < 0.06
+    || maxX > 0.94
+    || minY < 0.04
+    || maxY > 0.96
+    || Math.abs(centerX - 0.5) > 0.11
+    || Math.abs(centerY - 0.5) > 0.13
   ) {
-    const horizontal = centerX < 0.425
+    const horizontal = centerX < 0.39
       ? "화면 왼쪽으로 조금 이동해 주세요"
-      : centerX > 0.575
+      : centerX > 0.61
         ? "화면 오른쪽으로 조금 이동해 주세요"
         : "";
-    const vertical = centerY < 0.39
+    const vertical = centerY < 0.37
       ? "얼굴을 조금 아래로 내려 주세요"
-      : centerY > 0.57
+      : centerY > 0.63
         ? "얼굴을 조금 위로 올려 주세요"
         : "";
     return {
@@ -307,7 +317,7 @@ export async function assessCameraFrame(
       landmarks: points,
     };
   }
-  if (eyeTilt > 0.028 || noseOffset > 0.2) {
+  if (eyeTilt / eyeDistance > 0.13 || noseOffset > 0.24) {
     return {
       ready: false,
       status: "tilted",
@@ -481,36 +491,19 @@ function buildTone(
     avoidPalette = ["#C9A36A", "#C87843", "#A49A58", "#E4C39A"];
   }
 
-  const confidence = Math.round(
-    clamp(
-      54 +
-        Math.abs(warmth) * 0.8 +
-        Math.abs(correctedLightness - 58) * 0.2 -
-        Math.abs(frameBrightness - 0.58) * 34,
-      52,
-      86,
-    ),
-  );
-  const topRatio = confidence / 100;
-  const secondRatio = clamp((1 - topRatio) * 0.58, 0.09, 0.3);
-  const remaining = Math.max(0.08, 1 - topRatio - secondRatio);
-  const alternateLabels = ["뉴트럴 라이트 방향", "뮤트 경계 방향"];
-
   return {
-    label,
-    secondaryLabel,
+    label: label.replace(" 방향", ""),
+    secondaryLabel: secondaryLabel.replace(" 방향", ""),
     temperature,
     brightness,
-    confidence,
+    // The browser estimate is useful for selecting a direction, but it is not
+    // a calibrated probability. Only a server-provided measurement confidence
+    // is displayed as a percentage.
+    confidence: null,
     description,
     palette,
     avoidPalette,
-    probabilities: [
-      {label, ratio: topRatio},
-      {label: secondaryLabel, ratio: secondRatio},
-      {label: alternateLabels[0], ratio: remaining * 0.58},
-      {label: alternateLabels[1], ratio: remaining * 0.42},
-    ],
+    probabilities: [],
     axes: [
       {
         label: "온도",

@@ -654,7 +654,7 @@ function mapCameraLandmarks(
   }
   const {height: stageHeight, width: stageWidth} = stage.getBoundingClientRect();
   if (!stageWidth || !stageHeight) return [];
-  const scale = Math.max(
+  const scale = Math.min(
     stageWidth / video.videoWidth,
     stageHeight / video.videoHeight,
   );
@@ -684,6 +684,9 @@ function LiveCamera({
   const frameRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const readyFramesRef = useRef(0);
+  const missedFramesRef = useRef(0);
+  const detectionErrorsRef = useRef(0);
+  const smoothedPointsRef = useRef<FacePoint[]>([]);
   const [guide, setGuide] = useState<FaceGuideAssessment>(INITIAL_GUIDE);
   const [cameraError, setCameraError] = useState("");
   const [videoReady, setVideoReady] = useState(false);
@@ -710,32 +713,48 @@ function LiveCamera({
         video &&
         video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
         !analyzing &&
-        timestamp - lastDetectionAt >= 120
+        timestamp - lastDetectionAt >= 140
       ) {
         analyzing = true;
         lastDetectionAt = timestamp;
         try {
           const assessment = await assessCameraFrame(video, timestamp);
-          if (mountedRef.current) {
-            setCameraPoints(
-              mapCameraLandmarks(
-                assessment.landmarks,
-                video,
-                stageRef.current,
-              ),
+          if (assessment.landmarks.length > 0 && mountedRef.current) {
+            missedFramesRef.current = 0;
+            const mapped = mapCameraLandmarks(
+              assessment.landmarks,
+              video,
+              stageRef.current,
             );
+            const previous = smoothedPointsRef.current;
+            const smoothed =
+              previous.length === mapped.length
+                ? mapped.map((point, index) => ({
+                    ...point,
+                    x: previous[index].x * 0.58 + point.x * 0.42,
+                    y: previous[index].y * 0.58 + point.y * 0.42,
+                  }))
+                : mapped;
+            smoothedPointsRef.current = smoothed;
+            setCameraPoints(smoothed);
+          } else if (mountedRef.current) {
+            missedFramesRef.current += 1;
+            if (missedFramesRef.current >= 3) {
+              smoothedPointsRef.current = [];
+              setCameraPoints([]);
+            }
           }
           if (assessment.ready) {
             readyFramesRef.current += 1;
             if (mountedRef.current) {
               setGuide(
-                readyFramesRef.current >= 4
+                readyFramesRef.current >= 2
                   ? assessment
                   : {
                       ...assessment,
                       ready: false,
                       status: "loading",
-                      message: `얼굴 위치를 확인하고 있어요 ${readyFramesRef.current}/4`,
+                      message: "얼굴 위치를 확인하고 있어요",
                     },
               );
             }
@@ -743,9 +762,11 @@ function LiveCamera({
             readyFramesRef.current = 0;
             if (mountedRef.current) setGuide(assessment);
           }
+          detectionErrorsRef.current = 0;
         } catch {
           readyFramesRef.current = 0;
-          if (mountedRef.current) {
+          detectionErrorsRef.current += 1;
+          if (mountedRef.current && detectionErrorsRef.current >= 3) {
             setCameraError("얼굴 가이드를 불러오지 못했어요. 사진에서 선택해 주세요.");
           }
         } finally {
@@ -765,8 +786,9 @@ function LiveCamera({
           audio: false,
           video: {
             facingMode: "user",
-            width: {ideal: 1280},
-            height: {ideal: 1600},
+            width: {ideal: 1080},
+            height: {ideal: 1440},
+            aspectRatio: {ideal: 0.75},
           },
         });
         if (!mountedRef.current) {
@@ -774,6 +796,18 @@ function LiveCamera({
           return;
         }
         streamRef.current = stream;
+        const videoTrack = stream.getVideoTracks()[0];
+        const capabilities = videoTrack?.getCapabilities?.() as
+          | (MediaTrackCapabilities & {zoom?: {min?: number}})
+          | undefined;
+        const minimumZoom = capabilities?.zoom?.min;
+        if (videoTrack && typeof minimumZoom === "number") {
+          await videoTrack
+            .applyConstraints({
+              advanced: [{zoom: minimumZoom} as MediaTrackConstraintSet],
+            })
+            .catch(() => undefined);
+        }
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
@@ -1106,7 +1140,11 @@ function Report({
               <div className="tone-orbit-inner">
                 <div>
                   <strong>{result.tone.label}</strong>
-                  <span>{result.tone.confidence}% 사진 신뢰도</span>
+                  <span>
+                    {result.tone.confidence === null
+                      ? "사진 기반 추정"
+                      : `측정 신뢰도 ${result.tone.confidence}%`}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1119,14 +1157,16 @@ function Report({
               </span>
             </div>
           </div>
-          <div className="probability-list" aria-label="퍼스널 컬러 가능성">
-            {result.tone.probabilities.map((item, index) => (
-              <div className={`probability-chip rank-${index + 1}`} key={item.label}>
-                <span>{item.label}</span>
-                <strong>{Math.round(item.ratio * 100)}%</strong>
-              </div>
-            ))}
-          </div>
+          {result.tone.probabilities.length > 0 ? (
+            <div className="probability-list" aria-label="퍼스널 컬러 가능성">
+              {result.tone.probabilities.map((item, index) => (
+                <div className={`probability-chip rank-${index + 1}`} key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{Math.round(item.ratio * 100)}%</strong>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div className="spectrum-grid">
             {result.tone.axes.map((axis) => (
               <SpectrumRail key={axis.label} {...axis} />
