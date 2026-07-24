@@ -187,7 +187,7 @@ function Intro({
             <span className="consent-check" aria-hidden="true">✓</span>
             <span>
               로그인 없이 바로 체험할 수 있어요. 사진은 AURA AWS 백엔드와 Amazon
-              Bedrock에서 분석한 뒤 원본을 즉시 삭제하며, 결과도 계정에 저장하지 않아요.
+              원본은 서버 저장소에 보관하지 않고 분석 중 메모리에서만 처리하며, 결과도 계정에 저장하지 않아요.
             </span>
           </div>
         ) : (
@@ -197,8 +197,8 @@ function Intro({
               <strong>외부 AI 사진 처리 동의</strong>
               <p>
                 얼굴 사진과 사진에서 계산된 특징을 AURA AWS 백엔드 및 Amazon
-                Bedrock/Anthropic Claude로 전송해 보고서를 만들어요. 원본 사진은 분석
-                완료 후 삭제되고, 웹 체험 결과는 계정에 저장되지 않아요.
+                Bedrock/Anthropic Claude로 전송해 보고서를 만들어요. 원본 사진은 서버
+                저장소에 보관하지 않고, 웹 체험 결과도 계정에 저장되지 않아요.
               </p>
             </div>
             <button
@@ -255,7 +255,7 @@ function Analyzing({imageUrl, progressCopy}: {imageUrl: string; progressCopy: st
         </div>
         <div className="analysis-copy">
           <h2>{progressCopy}</h2>
-          <p>AURA 보안 저장소로 임시 전송한 뒤 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
+          <p>AURA 서버 메모리에서 사진을 처리하며 AWS Bedrock이 앱과 같은 전체 보고서를 만들고 있어요.</p>
           <div className="progress-track" aria-hidden="true"><div className="progress-bar" /></div>
         </div>
       </section>
@@ -691,7 +691,7 @@ function Report({
           <div className="quality-row">
             <span className="quality-pill">얼굴 1명 감지</span>
             <span className="quality-pill">AWS Bedrock V2 분석</span>
-            <span className="quality-pill">분석 후 원본 삭제</span>
+            <span className="quality-pill">원본 사진 미저장</span>
           </div>
           {result.quality.warnings.map((warning) => (
             <div className="notice" key={warning}>{warning}</div>
@@ -905,8 +905,8 @@ function Report({
 
       <p className="report-footer">
         본 결과는 한 장의 RGB 사진에서 계산한 뷰티 참고 정보입니다. TrueDepth·ARKit 깊이,
-        생체 인증, 의료 진단을 수행하지 않습니다. 원본 사진은 분석 완료 후 삭제되며,
-        웹 체험 결과는 계정이나 서버 보고서 목록에 저장되지 않습니다.
+        생체 인증, 의료 진단을 수행하지 않습니다. 원본 사진은 서버 저장소에 보관하지
+        않으며, 웹 체험 결과는 계정이나 서버 보고서 목록에 저장되지 않습니다.
       </p>
     </main>
   );
