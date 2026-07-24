@@ -953,45 +953,29 @@ button {
 }
 
 .report-summary-label {
-  display: block;
-  margin-top: 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--sage-dark);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
+}
+
+.report-summary-label > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sage);
+  box-shadow: 0 0 0 5px rgba(125, 155, 142, 0.12);
 }
 
 .report-summary h1.report-one-line {
-  max-width: 690px;
-  margin: 8px 0 0;
-  font-size: clamp(27px, 5.2vw, 40px);
-  line-height: 1.24;
-  letter-spacing: -0.045em;
-}
-
-.compact-summary-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 18px;
-}
-
-.compact-summary-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  padding: 0 12px;
-  color: var(--body);
-  font-size: 11px;
-  font-weight: 850;
-}
-
-.compact-notice {
-  margin-top: 14px;
-  padding: 10px 12px;
-  font-size: 11px;
+  max-width: 660px;
+  margin: 12px 0 0;
+  font-size: clamp(26px, 5vw, 38px);
+  line-height: 1.28;
+  letter-spacing: -0.04em;
 }
 
 .report-summary > p {
@@ -1628,38 +1612,6 @@ button {
   margin-bottom: 0;
 }
 
-.withheld-card {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 20px;
-  align-items: center;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(235, 240, 237, 0.88));
-}
-
-.withheld-symbol {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 110px;
-  border: 1px dashed rgba(77, 111, 96, 0.32);
-  border-radius: 44% 44% 48% 48%;
-  color: var(--sage-dark);
-  font-size: 30px;
-}
-
-.withheld-card h3 {
-  margin: 13px 0 7px;
-  font-size: 18px;
-}
-
-.withheld-card p {
-  margin: 0;
-  color: var(--body);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
 .impression-card {
   display: grid;
   grid-template-columns: minmax(210px, 0.8fr) minmax(0, 1.2fr);
@@ -2271,16 +2223,13 @@ button {
   }
 
   .report-summary-label {
-    margin-top: 18px;
+    font-size: 9px;
   }
 
   .report-summary h1.report-one-line {
-    font-size: clamp(24px, 7.2vw, 30px);
-    line-height: 1.3;
-  }
-
-  .compact-summary-tags {
-    margin-top: 14px;
+    margin-top: 10px;
+    font-size: clamp(23px, 6.8vw, 29px);
+    line-height: 1.34;
   }
 
   .report-section {

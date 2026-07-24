@@ -1043,13 +1043,6 @@ function Report({
   );
   const primaryKeyword = result.impression.keywords[0] ?? "자연스러운";
   const oneLineSummary = `${result.tone.label} 톤과 ${result.faceShape.label}의 균형이 어우러진 ${primaryKeyword} 인상이에요.`;
-  const summaryTags = Array.from(
-    new Set([
-      result.faceShape.label,
-      result.tone.label,
-      primaryKeyword,
-    ]),
-  ).slice(0, 3);
 
   const share = async () => {
     const shareData = {
@@ -1082,17 +1075,11 @@ function Report({
           <MeshOverlay points={result.landmarks} />
         </div>
         <div className="report-summary">
-          <span className="local-chip"><span className="chip-dot" /> 분석 완료</span>
-          <span className="report-summary-label">한 줄 요약</span>
+          <span className="report-summary-label">
+            <span aria-hidden="true" />
+            AURA 한 줄 요약
+          </span>
           <h1 className="report-one-line">{oneLineSummary}</h1>
-          <div className="compact-summary-tags" aria-label="핵심 분석 키워드">
-            {summaryTags.map((tag) => (
-              <span className="compact-summary-tag" key={tag}>{tag}</span>
-            ))}
-          </div>
-          {result.quality.warnings[0] ? (
-            <div className="notice compact-notice">{result.quality.warnings[0]}</div>
-          ) : null}
         </div>
       </section>
 
@@ -1187,21 +1174,7 @@ function Report({
         </div>
       </Section>
 
-      <Section number="04 · BODY PROFILE" title="체형은 사진으로 단정하지 않아요">
-        <div className="report-card withheld-card">
-          <div className="withheld-symbol" aria-hidden="true">＋</div>
-          <div>
-            <span className="status-chip">설문 필요</span>
-            <h3>앱에서는 체형·취향 설문을 함께 사용해요</h3>
-            <p>
-              얼굴 사진 한 장으로 골격이나 체형을 추정하면 부정확해요. 웹 체험에서는 이 값을
-              만들지 않고, 얼굴에서 검증 가능한 결과만 보여드려요.
-            </p>
-          </div>
-        </div>
-      </Section>
-
-      <Section number="05 · IMPRESSION" title="전체 인상을 연결해 볼게요">
+      <Section number="04 · IMPRESSION" title="전체 인상을 연결해 볼게요">
         <div className="report-card impression-card">
           <div className="impression-map">
             <div className="impression-cross" aria-hidden="true">
@@ -1233,14 +1206,14 @@ function Report({
         </div>
       </Section>
 
-      <Section number="06 · STYLING" title="두 가지 룩으로 완성해 보세요">
+      <Section number="05 · STYLING" title="두 가지 룩으로 완성해 보세요">
         <div className="looks-grid">
           <LookCard look={result.looks.natural} variant="natural" />
           <LookCard look={result.looks.glam} variant="glam" />
         </div>
       </Section>
 
-      <Section number="07 · SKIN APPEARANCE" title="사진 속 피부 표현을 정리했어요">
+      <Section number="06 · SKIN APPEARANCE" title="사진 속 피부 표현을 정리했어요">
         <div className="report-card skin-list">
           {result.skin.map((aspect) => (
             <div className="skin-row" key={aspect.heading}>
@@ -1257,7 +1230,7 @@ function Report({
         </div>
       </Section>
 
-      <Section number="08 · STYLE LANES" title="원하는 분위기를 골라 보세요">
+      <Section number="07 · STYLE LANES" title="원하는 분위기를 골라 보세요">
         <div className="lane-grid">
           {result.styleLanes.map((lane, laneIndex) => (
             <article className={`lane-card lane-${laneIndex + 1}`} key={lane.chip}>
@@ -1277,7 +1250,7 @@ function Report({
         </div>
       </Section>
 
-      <Section number="09 · MAKEUP GUIDE" title="핵심 포인트만 다시 볼게요">
+      <Section number="08 · MAKEUP GUIDE" title="핵심 포인트만 다시 볼게요">
         <div className="makeup-grid">
           {result.makeup.map((guide) => (
             <article className="makeup-card" key={guide.title}>
