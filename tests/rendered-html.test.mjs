@@ -42,9 +42,10 @@ test("server-renders the AURA report experience", async () => {
 });
 
 test("keeps capture, anonymous backend, consent, and social-preview contracts in source", async () => {
-  const [experience, analysis, backend, proxy, layout, packageJson] = await Promise.all([
+  const [experience, analysis, classifier, backend, proxy, layout, packageJson] = await Promise.all([
     readFile(new URL("../app/components/AuraReportExperience.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/faceAnalysis.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/personalColorClassifier.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/auraBackend.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/aura/[...path]/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
@@ -63,7 +64,10 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(experience, /function FaceSectionMap/);
   assert.match(experience, /실제 감지 좌표 위에서 확인해요/);
   assert.match(experience, /function PersonalColorPreview/);
-  assert.match(experience, /내 얼굴에 직접 컬러를 대보세요/);
+  assert.match(experience, /어울리는 색과 피할 색을 비교해 보세요/);
+  assert.match(experience, /어울리지 않는 색/);
+  assert.doesNotMatch(experience, /멀리 두면 좋은 색/);
+  assert.match(experience, /\$\{result\.tone\.confidence\}% 톤 근접도/);
   assert.match(experience, /컬러 반사 강도/);
   assert.match(experience, /ellipse at 50% 4%/);
   assert.match(experience, /quick-start-shell/);
@@ -80,8 +84,13 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.doesNotMatch(experience, /체형은 사진으로 단정하지 않아요/);
   assert.match(analysis, /numFaces:\s*2/);
   assert.match(analysis, /result\.faceLandmarks\.length > 1/);
+  assert.match(analysis, /classifyPersonalColorPhoto/);
+  assert.match(classifier, /SOFTMAX_TEMPERATURE = 0\.3/);
+  assert.match(classifier, /summer_light:[\s\S]*prototype:\s*\[-0\.5,\s*-0\.7/);
+  assert.match(classifier, /confidence:\s*Math\.round\(top\.ratio \* 100\)/);
   assert.match(backend, /web-trial\/face-analysis\/jobs/);
-  assert.match(backend, /const toneConfidence = null/);
+  assert.match(backend, /toneLabelsAgree/);
+  assert.match(backend, /\.\.\.local\.tone/);
   assert.doesNotMatch(backend, /numberValue\(colorAxes\.confidence\)/);
   assert.doesNotMatch(backend, /personalColorKey\(label\) \?\? "summer_light"/);
   assert.doesNotMatch(backend, /identity_provider|COGNITO_DOMAIN|Authorization/);

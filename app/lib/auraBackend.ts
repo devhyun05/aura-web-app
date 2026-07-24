@@ -304,11 +304,6 @@ function normalizePersonalColorLabel(value: string, fallback: string) {
   return key ? PERSONAL_COLOR_DEFINITIONS[key].label : fallback;
 }
 
-function paletteFor(label: string) {
-  const key = personalColorKey(label);
-  return key ? PERSONAL_COLOR_DEFINITIONS[key] : null;
-}
-
 function backendAxis(value: unknown, fallback: SpectrumAxis): SpectrumAxis {
   const raw = record(value);
   const normalized = numberValue(raw.value);
@@ -432,36 +427,11 @@ export function mapBedrockReport(
     local.tone.label,
   );
   const backendToneLabel = normalizePersonalColorLabel(rawToneLabel, local.tone.label);
-  const rawToneSecondary = normalizePersonalColorLabel(text(
-    personalColor.borderTone,
-    local.tone.secondaryLabel,
-  ), local.tone.secondaryLabel);
-  const backendToneSecondary =
-    rawToneSecondary && rawToneSecondary !== backendToneLabel
-      ? rawToneSecondary
-      : local.tone.secondaryLabel;
-  // `colorAxes.confidence` is an AI-insight confidence, not the probability
-  // that the user belongs to a particular personal-color class. Presenting it
-  // beside the tone label made repeated values such as 53% look like a fixed
-  // classification score. The web trial therefore keeps this as a qualitative
-  // photo estimate until the backend exposes calibrated class probabilities.
-  const toneConfidence = null;
-  const palette = paletteFor(backendToneLabel);
+  // The app's percentage is the on-device 12-tone classifier score, not
+  // Bedrock's generic insight confidence. Keep the photo classifier as the
+  // source of truth and use Bedrock only for copy when both tone labels agree.
+  const toneLabelsAgree = backendToneLabel === local.tone.label;
   const profile = record(faceV2.faceProfile);
-  const metricAxis = (key: string, fallback: SpectrumAxis) => {
-    const metric = record(profile[key]);
-    const raw = numberValue(metric.value);
-    return {
-      ...fallback,
-      value: raw === null ? fallback.value : clamp((raw + 1) / 2, 0.04, 0.96),
-    };
-  };
-  const toneAxes = [
-    metricAxis("personalColor.axes.temperature", local.tone.axes[0]),
-    metricAxis("personalColor.axes.value", local.tone.axes[1]),
-    metricAxis("personalColor.axes.chroma", local.tone.axes[2]),
-    metricAxis("personalColor.axes.contrast", local.tone.axes[3]),
-  ];
 
   const regionNotes = record(result.regionNotes);
   const regionEntries = [
@@ -562,20 +532,15 @@ export function mapBedrockReport(
     },
     tone: {
       ...local.tone,
-      label: backendToneLabel,
-      secondaryLabel: backendToneSecondary,
-      confidence: toneConfidence,
-      description: text(
-        colorAxes.description,
-        skinColor.description,
-        result.toneSummary,
-        report.toneSummary,
-        local.tone.description,
-      ),
-      palette: palette?.good ?? local.tone.palette,
-      avoidPalette: palette?.avoid ?? local.tone.avoidPalette,
-      probabilities: [],
-      axes: toneAxes,
+      description: toneLabelsAgree
+        ? text(
+            colorAxes.description,
+            skinColor.description,
+            result.toneSummary,
+            report.toneSummary,
+            local.tone.description,
+          )
+        : local.tone.description,
     },
     features,
     impression: {

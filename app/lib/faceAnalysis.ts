@@ -1,3 +1,8 @@
+import {
+  classifyPersonalColorPhoto,
+  type RgbColor,
+} from "./personalColorClassifier";
+
 export type FacePoint = {
   x: number;
   y: number;
@@ -335,28 +340,6 @@ export async function assessCameraFrame(
   };
 }
 
-function rgbToLab(r: number, g: number, b: number) {
-  const pivot = (channel: number) => {
-    const value = channel / 255;
-    return value > 0.04045
-      ? Math.pow((value + 0.055) / 1.055, 2.4)
-      : value / 12.92;
-  };
-  const red = pivot(r);
-  const green = pivot(g);
-  const blue = pivot(b);
-  const x = (red * 0.4124 + green * 0.3576 + blue * 0.1805) / 0.95047;
-  const y = red * 0.2126 + green * 0.7152 + blue * 0.0722;
-  const z = (red * 0.0193 + green * 0.1192 + blue * 0.9505) / 1.08883;
-  const f = (value: number) =>
-    value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116;
-  return {
-    l: 116 * f(y) - 16,
-    a: 500 * (f(x) - f(y)),
-    b: 200 * (f(y) - f(z)),
-  };
-}
-
 function readImageStats(image: HTMLImageElement, points: FacePoint[]) {
   const maxSide = 720;
   const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
@@ -372,7 +355,8 @@ function readImageStats(image: HTMLImageElement, points: FacePoint[]) {
       contrast: 0.16,
       skin: {r: 190, g: 150, b: 130},
       skinLuminanceSpread: 0.06,
-      skinSaturation: 0.2,
+      hair: null,
+      lip: null,
     };
   }
   context.drawImage(image, 0, 0, width, height);
@@ -426,112 +410,122 @@ function readImageStats(image: HTMLImageElement, points: FacePoint[]) {
           b: average(samples.map((sample) => sample.b)),
         }
       : {r: 190, g: 150, b: 130};
-  const maxSkin = Math.max(skin.r, skin.g, skin.b);
-  const minSkin = Math.min(skin.r, skin.g, skin.b);
+  const skinLuminance =
+    (0.2126 * skin.r + 0.7152 * skin.g + 0.0722 * skin.b) / 255;
+
+  const sampleRegion = (
+    targets: FacePoint[],
+    radiusScale: number,
+    accept: (sample: {
+      r: number;
+      g: number;
+      b: number;
+      luminance: number;
+    }) => boolean,
+  ) => {
+    const regionSamples: Array<{
+      r: number;
+      g: number;
+      b: number;
+      luminance: number;
+    }> = [];
+    const radius = Math.max(
+      2,
+      Math.round(Math.min(width, height) * radiusScale),
+    );
+    for (const point of targets) {
+      const cx = Math.round(point.x * width);
+      const cy = Math.round(point.y * height);
+      for (let y = cy - radius; y <= cy + radius; y += 2) {
+        for (let x = cx - radius; x <= cx + radius; x += 2) {
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const index = (y * width + x) * 4;
+          const sample = {
+            r: frame[index],
+            g: frame[index + 1],
+            b: frame[index + 2],
+            luminance:
+              (0.2126 * frame[index] +
+                0.7152 * frame[index + 1] +
+                0.0722 * frame[index + 2]) /
+              255,
+          };
+          if (accept(sample)) regionSamples.push(sample);
+        }
+      }
+    }
+    if (regionSamples.length < 8) return null;
+    const ordered = regionSamples.sort(
+      (left, right) => left.luminance - right.luminance,
+    );
+    const trim = Math.floor(ordered.length * 0.12);
+    const kept = ordered.slice(
+      trim,
+      Math.max(trim + 1, ordered.length - trim),
+    );
+    return {
+      r: average(kept.map((sample) => sample.r)),
+      g: average(kept.map((sample) => sample.g)),
+      b: average(kept.map((sample) => sample.b)),
+    } satisfies RgbColor;
+  };
+  const faceHeight = Math.abs(
+    (points[152]?.y ?? 0.75) - (points[10]?.y ?? 0.2),
+  );
+  const hairTargets = [10, 109, 338]
+    .map((index, position) => {
+      const point = points[index];
+      return point
+        ? {
+            x: point.x,
+            y: point.y - faceHeight * (position === 0 ? 0.085 : 0.045),
+          }
+        : null;
+    })
+    .filter((point): point is FacePoint => point !== null);
+  const hair = sampleRegion(
+    hairTargets,
+    0.011,
+    ({r, g, b, luminance}) =>
+      Math.max(r, g, b) < 242 && luminance < skinLuminance - 0.055,
+  );
+  const lipTargets = [13, 14, 78, 308, 81, 311]
+    .map((index) => points[index])
+    .filter((point): point is FacePoint => Boolean(point));
+  const lip = sampleRegion(
+    lipTargets,
+    0.004,
+    ({r, g, b}) => {
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      return max < 238 && min > 22 && r >= g * 0.9 && r >= b * 0.86;
+    },
+  );
 
   return {
     brightness: average(luminances),
     contrast: standardDeviation(luminances),
     skin,
+    hair,
+    lip,
     skinLuminanceSpread: standardDeviation(
       samples.map((sample) => sample.luminance),
     ),
-    skinSaturation:
-      maxSkin > 0 ? (maxSkin - minSkin) / Math.max(1, maxSkin) : 0,
   };
 }
 
 function buildTone(
-  skin: {r: number; g: number; b: number},
+  skin: RgbColor,
+  hair: RgbColor | null,
+  lip: RgbColor | null,
   frameBrightness: number,
-  frameContrast: number,
-  skinSaturation: number,
 ) {
-  const lab = rgbToLab(skin.r, skin.g, skin.b);
-  const chroma = Math.hypot(lab.a, lab.b);
-  const warmth = lab.b - lab.a;
-  const isWarm = warmth > 4.2;
-  const isCool = warmth < -3.5;
-  const temperature = isWarm ? "웜 방향" : isCool ? "쿨 방향" : "뉴트럴 방향";
-  const correctedLightness = clamp(lab.l - (frameBrightness - 0.58) * 34, 25, 90);
-  const brightness =
-    correctedLightness >= 67
-      ? "밝고 가벼운 인상"
-      : correctedLightness >= 53
-        ? "중간 밝기의 편안한 인상"
-        : "차분하고 깊이 있는 인상";
-  const soft = chroma < 30;
-
-  let label = "여름 라이트 방향";
-  let secondaryLabel = "봄 라이트 방향";
-  let description =
-    "로즈, 모브, 소프트 라벤더처럼 차갑고 부드러운 색이 피부의 맑은 느낌을 이어줘요.";
-  let palette = ["#D8B5BE", "#B9879D", "#9A86A8", "#C9D4E4", "#8C9AAF"];
-  let avoidPalette = ["#E38131", "#8C532E", "#B29A26", "#191A20"];
-
-  if (isWarm && correctedLightness >= 62) {
-    label = soft ? "봄 라이트 방향" : "봄 브라이트 방향";
-    secondaryLabel = soft ? "가을 뮤트 방향" : "봄 트루 방향";
-    description =
-      "피치와 코랄처럼 따뜻하고 가벼운 색을 얼굴 가까이에 두면 생기가 자연스럽게 이어져요.";
-    palette = ["#F4C4A6", "#E99D83", "#D9836D", "#F4D9A8", "#A7B58B"];
-    avoidPalette = ["#6D4A79", "#334B74", "#8A2F55", "#1F2738"];
-  } else if (isWarm) {
-    label = soft ? "가을 뮤트 방향" : "가을 트루 방향";
-    secondaryLabel = soft ? "봄 라이트 방향" : "가을 딥 방향";
-    description =
-      "베이지, 테라코타, 소프트 브라운처럼 온기가 눌린 색이 얼굴의 안정감을 살려줘요.";
-    palette = ["#C69B7B", "#A96F58", "#845844", "#B49A72", "#7E8264"];
-    avoidPalette = ["#B6D7ED", "#E7B8D6", "#887AC0", "#F6EFF7"];
-  } else if (isCool && correctedLightness < 55) {
-    label = soft ? "겨울 딥 방향" : "겨울 트루 방향";
-    secondaryLabel = soft ? "여름 뮤트 방향" : "겨울 브라이트 방향";
-    description =
-      "플럼, 베리, 차콜처럼 깊고 선명한 색을 작은 면적으로 사용하면 윤곽이 또렷해 보여요.";
-    palette = ["#76445C", "#9C4968", "#3E4255", "#B06B83", "#D9CBD8"];
-    avoidPalette = ["#C9A36A", "#C87843", "#A49A58", "#E4C39A"];
-  }
-
-  return {
-    label: label.replace(" 방향", ""),
-    secondaryLabel: secondaryLabel.replace(" 방향", ""),
-    temperature,
-    brightness,
-    // The browser estimate is useful for selecting a direction, but it is not
-    // a calibrated probability. Only a server-provided measurement confidence
-    // is displayed as a percentage.
-    confidence: null,
-    description,
-    palette,
-    avoidPalette,
-    probabilities: [],
-    axes: [
-      {
-        label: "온도",
-        left: "쿨",
-        right: "웜",
-        value: clamp((warmth + 22) / 44, 0.05, 0.95),
-      },
-      {
-        label: "명도",
-        left: "라이트",
-        right: "딥",
-        value: clamp(1 - correctedLightness / 100, 0.05, 0.95),
-      },
-      {
-        label: "채도",
-        left: "은은",
-        right: "선명",
-        value: clamp((chroma / 55 + skinSaturation) / 2, 0.05, 0.95),
-      },
-      {
-        label: "대비",
-        left: "저대비",
-        right: "고대비",
-        value: clamp((frameContrast - 0.08) / 0.24, 0.05, 0.95),
-      },
-    ] satisfies SpectrumAxis[],
-  };
+  return classifyPersonalColorPhoto({
+    skin,
+    hair,
+    lip,
+    frameBrightness,
+  });
 }
 
 function buildFaceShape(
@@ -867,8 +861,9 @@ export async function analyzeFacePhoto(
     brightness,
     contrast,
     skin,
+    hair,
+    lip,
     skinLuminanceSpread,
-    skinSaturation,
   } = readImageStats(image, points);
   const warnings: string[] = [];
   if (faceCoverage < 0.105) warnings.push("얼굴이 조금 작아 세부 판정은 참고용이에요.");
@@ -887,7 +882,7 @@ export async function analyzeFacePhoto(
   const lowerLength = Math.max(0.01, (chinY - noseY) * imageHeight);
   const lowerRatio = clamp(lowerLength / middleLength, 0.68, 1.36);
   const faceShape = buildFaceShape(points, imageWidth, imageHeight);
-  const tone = buildTone(skin, brightness, contrast, skinSaturation);
+  const tone = buildTone(skin, hair, lip, brightness);
   const featureData = buildFeatureInsights(points, imageWidth, imageHeight);
   const qualityScore = Math.round(
     clamp(

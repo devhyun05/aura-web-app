@@ -379,7 +379,7 @@ function FaceSectionMap({
   );
 }
 
-type TonePreviewMode = "original" | "recommended" | "contrast";
+type TonePreviewMode = "recommended" | "contrast";
 
 function PersonalColorPreview({
   imageUrl,
@@ -403,7 +403,7 @@ function PersonalColorPreview({
         `${(points[index].x * 100).toFixed(2)}% ${(points[index].y * 100).toFixed(2)}%`,
     )
     .join(",")})`;
-  const previewOpacity = mode === "original" ? 0 : 0.06 + intensity / 460;
+  const previewOpacity = 0.06 + intensity / 460;
 
   const chooseMode = (nextMode: TonePreviewMode) => {
     setMode(nextMode);
@@ -415,62 +415,46 @@ function PersonalColorPreview({
       <div className="tone-preview-heading">
         <div>
           <span className="status-chip">내 사진 컬러 드레이핑</span>
-          <h3>내 얼굴에 직접 컬러를 대보세요</h3>
+          <h3>어울리는 색과 피할 색을 비교해 보세요</h3>
           <p>
-            추천색과 비교색이 얼굴에 주는 반사광을 같은 사진에서 비교할 수 있어요.
+            두 컬러 그룹이 얼굴에 주는 반사광을 같은 사진에서 비교할 수 있어요.
           </p>
         </div>
-        <strong>{mode === "original" ? "원본" : selectedColor.toUpperCase()}</strong>
+        <strong>{selectedColor.toUpperCase()}</strong>
       </div>
 
       <div className="tone-preview-stage">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={imageUrl} alt="퍼스널 컬러를 적용해 비교하는 내 얼굴 사진" />
-        {mode !== "original" ? (
-          <>
-            <div
-              className="tone-face-light"
-              style={{
-                background: `radial-gradient(circle at 50% 58%, ${selectedColor} 0%, ${selectedColor} 54%, transparent 76%)`,
-                clipPath: faceClipPath,
-                opacity: previewOpacity,
-              }}
-            />
-            <div
-              className="tone-drape"
-              style={{
-                background: `radial-gradient(ellipse at 50% 4%, rgba(255,255,255,0.68) 0%, rgba(255,255,255,0.2) 34%, rgba(255,255,255,0) 62%), ${selectedColor}`,
-                opacity: 0.64 + intensity / 300,
-              }}
-            />
-          </>
-        ) : null}
+        <div
+          className="tone-face-light"
+          style={{
+            background: `radial-gradient(circle at 50% 58%, ${selectedColor} 0%, ${selectedColor} 54%, transparent 76%)`,
+            clipPath: faceClipPath,
+            opacity: previewOpacity,
+          }}
+        />
+        <div
+          className="tone-drape"
+          style={{
+            background: `radial-gradient(ellipse at 50% 4%, rgba(255,255,255,0.68) 0%, rgba(255,255,255,0.2) 34%, rgba(255,255,255,0) 62%), ${selectedColor}`,
+            opacity: 0.64 + intensity / 300,
+          }}
+        />
         <span
           className={`tone-preview-badge tone-${mode}`}>
-          {mode === "original"
-            ? "원본 사진"
-            : mode === "recommended"
-              ? `${tone.label} 추천색`
-              : "비교색"}
+          {mode === "recommended" ? "어울리는 색" : "어울리지 않는 색"}
         </span>
       </div>
 
       <div className="tone-mode-tabs" role="tablist" aria-label="퍼스널 컬러 비교">
-        <button
-          className={mode === "original" ? "is-active" : ""}
-          type="button"
-          role="tab"
-          aria-selected={mode === "original"}
-          onClick={() => chooseMode("original")}>
-          원본
-        </button>
         <button
           className={mode === "recommended" ? "is-active" : ""}
           type="button"
           role="tab"
           aria-selected={mode === "recommended"}
           onClick={() => chooseMode("recommended")}>
-          추천 컬러
+          어울리는 색
         </button>
         <button
           className={mode === "contrast" ? "is-active" : ""}
@@ -478,38 +462,34 @@ function PersonalColorPreview({
           role="tab"
           aria-selected={mode === "contrast"}
           onClick={() => chooseMode("contrast")}>
-          비교 컬러
+          어울리지 않는 색
         </button>
       </div>
 
-      {mode !== "original" ? (
-        <>
-          <div className="tone-swatch-picker" aria-label="사진에 적용할 컬러">
-            {palette.map((color, index) => (
-              <button
-                className={index === selectedColorIndex ? "is-active" : ""}
-                key={`${mode}-${color}`}
-                type="button"
-                aria-label={`${color} 컬러 적용`}
-                aria-pressed={index === selectedColorIndex}
-                style={{backgroundColor: color}}
-                onClick={() => setSelectedColorIndex(index)}
-              />
-            ))}
-          </div>
-          <label className="tone-intensity">
-            <span>컬러 반사 강도</span>
-            <input
-              type="range"
-              min="20"
-              max="75"
-              value={intensity}
-              onChange={(event) => setIntensity(Number(event.target.value))}
-            />
-            <strong>{intensity}%</strong>
-          </label>
-        </>
-      ) : null}
+      <div className="tone-swatch-picker" aria-label="사진에 적용할 컬러">
+        {palette.map((color, index) => (
+          <button
+            className={index === selectedColorIndex ? "is-active" : ""}
+            key={`${mode}-${color}`}
+            type="button"
+            aria-label={`${color} 컬러 적용`}
+            aria-pressed={index === selectedColorIndex}
+            style={{backgroundColor: color}}
+            onClick={() => setSelectedColorIndex(index)}
+          />
+        ))}
+      </div>
+      <label className="tone-intensity">
+        <span>컬러 반사 강도</span>
+        <input
+          type="range"
+          min="20"
+          max="75"
+          value={intensity}
+          onChange={(event) => setIntensity(Number(event.target.value))}
+        />
+        <strong>{intensity}%</strong>
+      </label>
       <p className="tone-preview-note">
         실제 화장 합성이 아니라 동일 사진에 컬러 드레이프와 약한 반사광을 적용한 비교
         미리보기예요. 조명과 화면 색상에 따라 다르게 보일 수 있어요.
@@ -1229,7 +1209,7 @@ function Report({
                   <span>
                     {result.tone.confidence === null
                       ? "사진 기반 추정"
-                      : `측정 신뢰도 ${result.tone.confidence}%`}
+                      : `${result.tone.confidence}% 톤 근접도`}
                   </span>
                 </div>
               </div>
@@ -1238,29 +1218,11 @@ function Report({
               <span className="status-chip">{result.tone.brightness}</span>
               <h3>{result.tone.label}</h3>
               <p>{result.tone.description}</p>
-              <span className="tone-secondary">
-                2순위 · {result.tone.secondaryLabel}
-              </span>
             </div>
-          </div>
-          {result.tone.probabilities.length > 0 ? (
-            <div className="probability-list" aria-label="퍼스널 컬러 가능성">
-              {result.tone.probabilities.map((item, index) => (
-                <div className={`probability-chip rank-${index + 1}`} key={item.label}>
-                  <span>{item.label}</span>
-                  <strong>{Math.round(item.ratio * 100)}%</strong>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          <div className="spectrum-grid">
-            {result.tone.axes.map((axis) => (
-              <SpectrumRail key={axis.label} {...axis} />
-            ))}
           </div>
           <div className="palette-columns">
-            <PaletteRow title="잘 어울리는 색" colors={result.tone.palette} />
-            <PaletteRow title="멀리 두면 좋은 색" colors={result.tone.avoidPalette} />
+            <PaletteRow title="어울리는 색" colors={result.tone.palette} />
+            <PaletteRow title="어울리지 않는 색" colors={result.tone.avoidPalette} />
           </div>
           <div className="notice">
             조명과 카메라 색보정의 영향을 받는 사진 기반 방향이에요. 드레이핑을 포함한 전문 퍼스널 컬러 진단을 대신하지 않아요.
