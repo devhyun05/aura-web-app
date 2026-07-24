@@ -59,6 +59,11 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.doesNotMatch(experience, /\bfetch\s*\(/);
   assert.match(experience, /assessCameraFrame/);
   assert.match(experience, /runBedrockFaceAnalysis/);
+  assert.match(experience, /function FaceSectionMap/);
+  assert.match(experience, /실제 감지 좌표 위에서 확인해요/);
+  assert.match(experience, /function PersonalColorPreview/);
+  assert.match(experience, /내 얼굴에 직접 컬러를 대보세요/);
+  assert.match(experience, /컬러 반사 강도/);
   assert.match(analysis, /numFaces:\s*2/);
   assert.match(analysis, /result\.faceLandmarks\.length > 1/);
   assert.match(backend, /web-trial\/face-analysis\/jobs/);

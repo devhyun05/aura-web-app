@@ -1033,6 +1033,145 @@ button {
   align-items: center;
 }
 
+.face-proportion-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.92fr) minmax(0, 1.08fr);
+  gap: clamp(24px, 5vw, 42px);
+  align-items: center;
+}
+
+.face-map,
+.ratio-copy-column {
+  min-width: 0;
+}
+
+.visual-mode-tabs,
+.tone-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-soft);
+  padding: 5px;
+}
+
+.visual-mode-tabs button,
+.tone-mode-tabs button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.visual-mode-tabs button.is-active,
+.tone-mode-tabs button.is-active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 5px 18px rgba(34, 50, 43, 0.09);
+}
+
+.face-map-stage,
+.tone-preview-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 23px;
+  background: #dfe6e2;
+  line-height: 0;
+}
+
+.face-map-stage img,
+.tone-preview-stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.face-zone-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.face-zone-label {
+  fill: rgba(255, 255, 255, 0.78);
+  stroke: rgba(35, 48, 43, 0.32);
+  stroke-width: 0.75px;
+  paint-order: stroke;
+  font-size: 3px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.face-zone-label.is-active {
+  fill: #fff;
+  stroke: rgba(29, 39, 35, 0.58);
+  font-size: 3.35px;
+}
+
+.face-map-badge,
+.tone-preview-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 999px;
+  background: rgba(18, 25, 22, 0.62);
+  padding: 8px 10px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.face-zone-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.face-zone-controls button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  padding: 0 13px;
+  color: var(--body);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.face-zone-controls button.is-active {
+  border-color: transparent;
+  background: var(--ink);
+  color: #fff;
+}
+
+.face-zone-copy {
+  min-height: 48px;
+  margin: 10px 2px 0;
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ratio-copy-column .notice {
+  margin-top: 18px;
+}
+
 .face-outline {
   position: relative;
   width: 90px;
@@ -1178,6 +1317,129 @@ button {
 .personal-color-panel {
   display: grid;
   gap: 24px;
+}
+
+.tone-preview {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #f8faf8, #eef3f0);
+  padding: clamp(14px, 4vw, 22px);
+}
+
+.tone-preview-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.tone-preview-heading h3 {
+  margin: 11px 0 5px;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+}
+
+.tone-preview-heading p {
+  max-width: 540px;
+  margin: 0;
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tone-preview-heading > strong {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.tone-face-light,
+.tone-drape {
+  position: absolute;
+  pointer-events: none;
+}
+
+.tone-face-light {
+  inset: 0;
+  mix-blend-mode: soft-light;
+}
+
+.tone-drape {
+  right: -8%;
+  bottom: -13%;
+  left: -8%;
+  height: 43%;
+  clip-path: polygon(0 29%, 23% 2%, 40% 18%, 50% 31%, 60% 18%, 77% 2%, 100% 29%, 100% 100%, 0 100%);
+  box-shadow: 0 -12px 32px rgba(25, 31, 28, 0.1);
+  mix-blend-mode: multiply;
+}
+
+.tone-preview-badge {
+  top: auto;
+  bottom: 12px;
+}
+
+.tone-preview-badge.tone-original {
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink);
+}
+
+.tone-mode-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.tone-swatch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tone-swatch-picker button {
+  width: 42px;
+  height: 42px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 4px 13px rgba(21, 26, 24, 0.14);
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.tone-swatch-picker button.is-active {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 6px 18px rgba(21, 26, 24, 0.2);
+}
+
+.tone-intensity {
+  display: grid;
+  grid-template-columns: auto minmax(80px, 1fr) 38px;
+  align-items: center;
+  gap: 12px;
+  color: var(--body);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tone-intensity input {
+  width: 100%;
+  accent-color: var(--sage-dark);
+}
+
+.tone-intensity strong {
+  color: var(--ink);
+  text-align: right;
+}
+
+.tone-preview-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
 }
 
 .tone-lead {
@@ -1788,6 +2050,15 @@ button {
     grid-template-columns: 1fr;
   }
 
+  .face-proportion-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .face-map {
+    width: min(100%, 520px);
+    margin: 0 auto;
+  }
+
   .tone-orbit {
     width: min(70%, 240px);
     margin: 0 auto;
@@ -1976,6 +2247,21 @@ button {
     margin: 0 auto;
   }
 
+  .tone-preview-heading {
+    display: grid;
+    align-items: start;
+    gap: 8px;
+  }
+
+  .tone-preview-heading > strong {
+    order: -1;
+  }
+
+  .tone-preview {
+    margin-right: -4px;
+    margin-left: -4px;
+  }
+
   .impression-map {
     width: min(78%, 260px);
     margin: 22px auto 32px;
@@ -2030,6 +2316,29 @@ button {
   .ratio-visual {
     grid-template-columns: 78px 1fr;
     gap: 16px;
+  }
+
+  .face-zone-controls {
+    gap: 6px;
+  }
+
+  .face-zone-controls button {
+    flex: 1 1 calc(33.333% - 6px);
+    min-width: 74px;
+    padding: 0 9px;
+  }
+
+  .tone-mode-tabs button {
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .tone-intensity {
+    grid-template-columns: 1fr 42px;
+  }
+
+  .tone-intensity span {
+    grid-column: 1 / -1;
   }
 
   .face-outline {

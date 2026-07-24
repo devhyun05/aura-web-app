@@ -27,6 +27,76 @@ import {
 
 type Stage = "intro" | "camera" | "analyzing" | "report";
 
+const FACE_OVAL_INDICES = [
+  10, 109, 67, 103, 54, 21, 162, 127, 234, 93, 132, 58, 172, 136, 150,
+  149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454,
+  356, 389, 251, 284, 332, 297, 338,
+];
+
+const FEATURE_ZONES = [
+  {
+    key: "eyes",
+    label: "눈·눈썹",
+    color: "#7CC7D3",
+    polygons: [
+      [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
+      [336, 296, 334, 293, 300, 276, 283, 282, 295, 285],
+      [33, 160, 158, 133, 153, 144],
+      [362, 385, 387, 263, 373, 380],
+    ],
+    copy: "눈썹의 높이와 눈매의 가로 흐름을 실제 감지 좌표 위에서 확인해요.",
+  },
+  {
+    key: "mid",
+    label: "코·볼",
+    color: "#E2B79D",
+    polygons: [
+      [168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 97, 326, 327],
+      [50, 101, 205, 187, 147, 123, 116, 111, 117, 118],
+      [280, 330, 425, 411, 376, 352, 345, 340, 346, 347],
+    ],
+    copy: "코 중심선과 양쪽 볼의 면적을 나눠 중안부의 균형을 확인해요.",
+  },
+  {
+    key: "lips",
+    label: "입술",
+    color: "#D899A5",
+    polygons: [
+      [61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91],
+    ],
+    copy: "입술 윤곽과 중앙 위치를 감지해 립의 무게 중심을 안내해요.",
+  },
+  {
+    key: "jaw",
+    label: "턱선",
+    color: "#A9B4D1",
+    polygons: [
+      [234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 365, 152, 136],
+    ],
+    copy: "볼 하단에서 턱끝까지 이어지는 외곽선을 기준으로 하안부 흐름을 봐요.",
+  },
+] as const;
+
+function pointList(points: FacePoint[], indices: readonly number[]) {
+  return indices
+    .filter((index) => points[index])
+    .map((index) => `${points[index].x * 100},${points[index].y * 100}`)
+    .join(" ");
+}
+
+function averagePointValue(
+  points: FacePoint[],
+  indices: readonly number[],
+  axis: "x" | "y",
+) {
+  const values = indices
+    .map((index) => points[index]?.[axis])
+    .filter((value): value is number => typeof value === "number");
+  return values.length > 0
+    ? (values.reduce((sum, value) => sum + value, 0) / values.length) * 100
+    : 50;
+}
+
 function CameraIcon() {
   return (
     <svg className="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -56,7 +126,7 @@ function ArrowIcon() {
 
 function MeshOverlay({points}: {points: FacePoint[]}) {
   const contours = [
-    [10, 109, 67, 103, 54, 21, 162, 127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356, 389, 251, 284, 332, 297, 338],
+    FACE_OVAL_INDICES,
     [33, 160, 158, 133, 153, 144, 33],
     [362, 385, 387, 263, 373, 380, 362],
     [61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91, 61],
@@ -69,18 +139,13 @@ function MeshOverlay({points}: {points: FacePoint[]}) {
     [234, 227, 116, 123, 147, 187, 207, 206, 216, 212, 202, 204],
     [454, 447, 345, 352, 376, 411, 427, 426, 436, 432, 422, 424],
   ];
-  const toPath = (indices: number[]) =>
-    indices
-      .filter((index) => points[index])
-      .map((index) => `${points[index].x * 100},${points[index].y * 100}`)
-      .join(" ");
 
   return (
     <svg className="mesh-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       {guides.map((indices, index) => (
         <polyline
           key={`guide-${index}`}
-          points={toPath(indices)}
+          points={pointList(points, indices)}
           fill="none"
           stroke="rgba(118, 211, 223, 0.35)"
           strokeWidth="0.22"
@@ -90,7 +155,7 @@ function MeshOverlay({points}: {points: FacePoint[]}) {
       {contours.map((indices, index) => (
         <polyline
           key={`contour-${index}`}
-          points={toPath(indices)}
+          points={pointList(points, indices)}
           fill="none"
           stroke="rgba(127, 221, 231, 0.78)"
           strokeWidth="0.3"
@@ -110,6 +175,347 @@ function MeshOverlay({points}: {points: FacePoint[]}) {
         />
       ))}
     </svg>
+  );
+}
+
+type FaceSectionKey = "upper" | "middle" | "lower";
+type FaceMapMode = "thirds" | "features";
+
+function FaceSectionMap({
+  imageUrl,
+  points,
+}: {
+  imageUrl: string;
+  points: FacePoint[];
+}) {
+  const [mode, setMode] = useState<FaceMapMode>("thirds");
+  const [activeSection, setActiveSection] = useState<FaceSectionKey>("middle");
+  const [activeFeature, setActiveFeature] =
+    useState<(typeof FEATURE_ZONES)[number]["key"]>("eyes");
+
+  const topY = points[10]?.y ? points[10].y * 100 : 20;
+  const browY = averagePointValue(
+    points,
+    [70, 63, 105, 107, 336, 296, 334, 300],
+    "y",
+  );
+  const noseY = averagePointValue(points, [2, 94, 98, 327], "y");
+  const chinY = points[152]?.y ? points[152].y * 100 : 82;
+  const oval = pointList(points, FACE_OVAL_INDICES);
+
+  const sections: Array<{
+    key: FaceSectionKey;
+    label: string;
+    start: number;
+    end: number;
+    color: string;
+    copy: string;
+  }> = [
+    {
+      key: "upper",
+      label: "상안부",
+      start: topY,
+      end: browY,
+      color: "#B6D8D2",
+      copy: "얼굴 메시의 이마 상단부터 눈썹 중심까지예요. 실제 헤어라인은 RGB 사진만으로 확정하지 않아요.",
+    },
+    {
+      key: "middle",
+      label: "중안부",
+      start: browY,
+      end: noseY,
+      color: "#82C9D4",
+      copy: "눈썹 중심부터 코 아래까지예요. AURA가 중안부 기준값 1.00으로 두고 하안부와 비교해요.",
+    },
+    {
+      key: "lower",
+      label: "하안부",
+      start: noseY,
+      end: chinY,
+      color: "#D8B6C0",
+      copy: "코 아래부터 턱끝까지예요. 립과 턱선의 세로 흐름을 함께 확인해요.",
+    },
+  ];
+  const selectedSection =
+    sections.find((section) => section.key === activeSection) ?? sections[1];
+  const selectedFeature =
+    FEATURE_ZONES.find((zone) => zone.key === activeFeature) ?? FEATURE_ZONES[0];
+
+  return (
+    <div className="face-map">
+      <div className="visual-mode-tabs" role="tablist" aria-label="얼굴 구획 보기 방식">
+        <button
+          className={mode === "thirds" ? "is-active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={mode === "thirds"}
+          onClick={() => setMode("thirds")}>
+          세로 구획
+        </button>
+        <button
+          className={mode === "features" ? "is-active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={mode === "features"}
+          onClick={() => setMode("features")}>
+          부위 위치
+        </button>
+      </div>
+
+      <div className="face-map-stage">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={imageUrl} alt="내 얼굴 위에 표시한 분석 구획" />
+        <svg
+          className="face-zone-overlay"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true">
+          <defs>
+            <clipPath id="aura-face-oval">
+              <polygon points={oval} />
+            </clipPath>
+          </defs>
+          {mode === "thirds" ? (
+            <>
+              {sections.map((section) => (
+                <g key={section.key} clipPath="url(#aura-face-oval)">
+                  <rect
+                    x="0"
+                    y={section.start}
+                    width="100"
+                    height={Math.max(0, section.end - section.start)}
+                    fill={section.color}
+                    opacity={section.key === activeSection ? 0.38 : 0.1}
+                  />
+                </g>
+              ))}
+              {[browY, noseY].map((y) => (
+                <line
+                  key={y}
+                  x1="10"
+                  x2="90"
+                  y1={y}
+                  y2={y}
+                  clipPath="url(#aura-face-oval)"
+                  stroke="rgba(255,255,255,0.96)"
+                  strokeWidth="0.7"
+                  strokeDasharray="1.6 1.1"
+                />
+              ))}
+              {sections.map((section) => (
+                <text
+                  key={`${section.key}-label`}
+                  x="50"
+                  y={(section.start + section.end) / 2}
+                  className={
+                    section.key === activeSection
+                      ? "face-zone-label is-active"
+                      : "face-zone-label"
+                  }>
+                  {section.label}
+                </text>
+              ))}
+            </>
+          ) : (
+            <>
+              <polygon
+                points={oval}
+                fill="rgba(24,35,31,0.04)"
+                stroke="rgba(255,255,255,0.82)"
+                strokeWidth="0.42"
+              />
+              {FEATURE_ZONES.flatMap((zone) =>
+                zone.polygons.map((indices, index) => (
+                  <polygon
+                    key={`${zone.key}-${index}`}
+                    points={pointList(points, indices)}
+                    fill={zone.color}
+                    opacity={zone.key === activeFeature ? 0.42 : 0.09}
+                    stroke={
+                      zone.key === activeFeature
+                        ? "rgba(255,255,255,0.94)"
+                        : "rgba(255,255,255,0.36)"
+                    }
+                    strokeWidth={zone.key === activeFeature ? 0.52 : 0.22}
+                  />
+                )),
+              )}
+            </>
+          )}
+        </svg>
+        <span className="face-map-badge">
+          {mode === "thirds" ? selectedSection.label : selectedFeature.label}
+        </span>
+      </div>
+
+      <div className="face-zone-controls" aria-label="표시할 얼굴 구획">
+        {(mode === "thirds" ? sections : FEATURE_ZONES).map((item) => {
+          const active =
+            mode === "thirds"
+              ? item.key === activeSection
+              : item.key === activeFeature;
+          return (
+            <button
+              className={active ? "is-active" : ""}
+              key={item.key}
+              type="button"
+              onClick={() => {
+                if (mode === "thirds") {
+                  setActiveSection(item.key as FaceSectionKey);
+                } else {
+                  setActiveFeature(
+                    item.key as (typeof FEATURE_ZONES)[number]["key"],
+                  );
+                }
+              }}>
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="face-zone-copy">
+        {mode === "thirds" ? selectedSection.copy : selectedFeature.copy}
+      </p>
+    </div>
+  );
+}
+
+type TonePreviewMode = "original" | "recommended" | "contrast";
+
+function PersonalColorPreview({
+  imageUrl,
+  points,
+  tone,
+}: {
+  imageUrl: string;
+  points: FacePoint[];
+  tone: PhotoAnalysis["tone"];
+}) {
+  const [mode, setMode] = useState<TonePreviewMode>("recommended");
+  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [intensity, setIntensity] = useState(48);
+  const palette =
+    mode === "contrast" ? tone.avoidPalette : tone.palette;
+  const selectedColor = palette[selectedColorIndex] ?? palette[0] ?? "#D8B5BE";
+  const faceClipPath = `polygon(${FACE_OVAL_INDICES
+    .filter((index) => points[index])
+    .map(
+      (index) =>
+        `${(points[index].x * 100).toFixed(2)}% ${(points[index].y * 100).toFixed(2)}%`,
+    )
+    .join(",")})`;
+  const previewOpacity = mode === "original" ? 0 : 0.06 + intensity / 460;
+
+  const chooseMode = (nextMode: TonePreviewMode) => {
+    setMode(nextMode);
+    setSelectedColorIndex(0);
+  };
+
+  return (
+    <div className="tone-preview">
+      <div className="tone-preview-heading">
+        <div>
+          <span className="status-chip">내 사진 컬러 드레이핑</span>
+          <h3>내 얼굴에 직접 컬러를 대보세요</h3>
+          <p>
+            추천색과 비교색이 얼굴에 주는 반사광을 같은 사진에서 비교할 수 있어요.
+          </p>
+        </div>
+        <strong>{mode === "original" ? "원본" : selectedColor.toUpperCase()}</strong>
+      </div>
+
+      <div className="tone-preview-stage">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={imageUrl} alt="퍼스널 컬러를 적용해 비교하는 내 얼굴 사진" />
+        {mode !== "original" ? (
+          <>
+            <div
+              className="tone-face-light"
+              style={{
+                background: `radial-gradient(circle at 50% 58%, ${selectedColor} 0%, ${selectedColor} 54%, transparent 76%)`,
+                clipPath: faceClipPath,
+                opacity: previewOpacity,
+              }}
+            />
+            <div
+              className="tone-drape"
+              style={{
+                background: `linear-gradient(145deg, rgba(255,255,255,0.74), ${selectedColor} 42%, ${selectedColor})`,
+                opacity: 0.64 + intensity / 300,
+              }}
+            />
+          </>
+        ) : null}
+        <span
+          className={`tone-preview-badge tone-${mode}`}>
+          {mode === "original"
+            ? "원본 사진"
+            : mode === "recommended"
+              ? `${tone.label} 추천색`
+              : "비교색"}
+        </span>
+      </div>
+
+      <div className="tone-mode-tabs" role="tablist" aria-label="퍼스널 컬러 비교">
+        <button
+          className={mode === "original" ? "is-active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={mode === "original"}
+          onClick={() => chooseMode("original")}>
+          원본
+        </button>
+        <button
+          className={mode === "recommended" ? "is-active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={mode === "recommended"}
+          onClick={() => chooseMode("recommended")}>
+          추천 컬러
+        </button>
+        <button
+          className={mode === "contrast" ? "is-active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={mode === "contrast"}
+          onClick={() => chooseMode("contrast")}>
+          비교 컬러
+        </button>
+      </div>
+
+      {mode !== "original" ? (
+        <>
+          <div className="tone-swatch-picker" aria-label="사진에 적용할 컬러">
+            {palette.map((color, index) => (
+              <button
+                className={index === selectedColorIndex ? "is-active" : ""}
+                key={`${mode}-${color}`}
+                type="button"
+                aria-label={`${color} 컬러 적용`}
+                aria-pressed={index === selectedColorIndex}
+                style={{backgroundColor: color}}
+                onClick={() => setSelectedColorIndex(index)}
+              />
+            ))}
+          </div>
+          <label className="tone-intensity">
+            <span>컬러 반사 강도</span>
+            <input
+              type="range"
+              min="20"
+              max="75"
+              value={intensity}
+              onChange={(event) => setIntensity(Number(event.target.value))}
+            />
+            <strong>{intensity}%</strong>
+          </label>
+        </>
+      ) : null}
+      <p className="tone-preview-note">
+        실제 화장 합성이 아니라 동일 사진에 컬러 드레이프와 약한 반사광을 적용한 비교
+        미리보기예요. 조명과 화면 색상에 따라 다르게 보일 수 있어요.
+      </p>
+    </div>
   );
 }
 
@@ -701,32 +1107,31 @@ function Report({
 
       <Section number="01 · PROPORTION" title="얼굴의 구획부터 볼게요">
         <div className="report-card">
-          <div className="ratio-visual">
-            <div className="face-outline" aria-hidden="true">
-              <span className="face-line" />
-              <span className="face-line" />
+          <div className="face-proportion-layout">
+            <FaceSectionMap imageUrl={imageUrl} points={result.landmarks} />
+            <div className="ratio-copy-column">
+              <div className="ratio-bars">
+                <div className="ratio-row">
+                  <span>상안부</span>
+                  <div className="ratio-track"><div className="ratio-fill" style={{width: "56%", opacity: 0.3}} /></div>
+                  <strong>제외</strong>
+                </div>
+                <div className="ratio-row">
+                  <span>중안부</span>
+                  <div className="ratio-track"><div className="ratio-fill" style={{width: "78%"}} /></div>
+                  <strong>1.00</strong>
+                </div>
+                <div className="ratio-row">
+                  <span>하안부</span>
+                  <div className="ratio-track"><div className="ratio-fill" style={{width: `${Math.min(100, result.vertical.lower * 78)}%`}} /></div>
+                  <strong>{result.vertical.lower.toFixed(2)}</strong>
+                </div>
+              </div>
+              <p className="card-copy">{result.vertical.description}</p>
+              <div className="notice">
+                상안부는 사진만으로 실제 헤어라인을 안정적으로 찾기 어려워 수치 측정에서 제외하고, 화면에는 얼굴 메시 기준 참고 구획만 표시했어요.
+              </div>
             </div>
-            <div className="ratio-bars">
-              <div className="ratio-row">
-                <span>상안부</span>
-                <div className="ratio-track"><div className="ratio-fill" style={{width: "56%", opacity: 0.3}} /></div>
-                <strong>제외</strong>
-              </div>
-              <div className="ratio-row">
-                <span>중안부</span>
-                <div className="ratio-track"><div className="ratio-fill" style={{width: "78%"}} /></div>
-                <strong>1.00</strong>
-              </div>
-              <div className="ratio-row">
-                <span>하안부</span>
-                <div className="ratio-track"><div className="ratio-fill" style={{width: `${Math.min(100, result.vertical.lower * 78)}%`}} /></div>
-                <strong>{result.vertical.lower.toFixed(2)}</strong>
-              </div>
-            </div>
-          </div>
-          <p className="card-copy">{result.vertical.description}</p>
-          <div className="notice">
-            상안부는 사진만으로 실제 헤어라인을 안정적으로 찾기 어려워 측정에서 제외했어요.
           </div>
         </div>
       </Section>
@@ -745,6 +1150,11 @@ function Report({
 
       <Section number="03 · PERSONAL COLOR" title="퍼스널 컬러 방향을 볼게요">
         <div className="report-card personal-color-panel">
+          <PersonalColorPreview
+            imageUrl={imageUrl}
+            points={result.landmarks}
+            tone={result.tone}
+          />
           <div className="tone-lead">
             <div className="tone-orbit">
               <div className="tone-orbit-inner">
