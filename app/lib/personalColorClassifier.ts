@@ -2,6 +2,9 @@ export type RgbColor = {r: number; g: number; b: number};
 
 type LabColor = {l: number; a: number; b: number};
 
+const DEG = 180 / Math.PI;
+const RAD = Math.PI / 180;
+
 type PersonalColorDefinition = {
   label: string;
   description: string;
@@ -141,6 +144,86 @@ function rgbToLab({r, g, b}: RgbColor): LabColor {
   };
 }
 
+// 앱의 personalColorCore/colorMath.ts와 같은 CIEDE2000 구현을 사용한다.
+function deltaE00(lab1: LabColor, lab2: LabColor) {
+  const {l: l1, a: a1, b: b1} = lab1;
+  const {l: l2, a: a2, b: b2} = lab2;
+  const c1 = Math.hypot(a1, b1);
+  const c2 = Math.hypot(a2, b2);
+  const cBar = (c1 + c2) / 2;
+  const cBar7 = Math.pow(cBar, 7);
+  const g =
+    0.5 *
+    (1 - Math.sqrt(cBar7 / (cBar7 + Math.pow(25, 7))));
+  const a1Prime = (1 + g) * a1;
+  const a2Prime = (1 + g) * a2;
+  const c1Prime = Math.hypot(a1Prime, b1);
+  const c2Prime = Math.hypot(a2Prime, b2);
+  const hue = (b: number, a: number) => {
+    if (b === 0 && a === 0) return 0;
+    const value = Math.atan2(b, a) * DEG;
+    return value < 0 ? value + 360 : value;
+  };
+  const h1Prime = hue(b1, a1Prime);
+  const h2Prime = hue(b2, a2Prime);
+  const deltaLPrime = l2 - l1;
+  const deltaCPrime = c2Prime - c1Prime;
+  let deltaHAngle = 0;
+  if (c1Prime * c2Prime !== 0) {
+    const difference = h2Prime - h1Prime;
+    deltaHAngle =
+      Math.abs(difference) <= 180
+        ? difference
+        : difference > 180
+          ? difference - 360
+          : difference + 360;
+  }
+  const deltaHPrime =
+    2 *
+    Math.sqrt(c1Prime * c2Prime) *
+    Math.sin((deltaHAngle / 2) * RAD);
+  const lBarPrime = (l1 + l2) / 2;
+  const cBarPrime = (c1Prime + c2Prime) / 2;
+  let hBarPrime: number;
+  if (c1Prime * c2Prime === 0) {
+    hBarPrime = h1Prime + h2Prime;
+  } else if (Math.abs(h1Prime - h2Prime) <= 180) {
+    hBarPrime = (h1Prime + h2Prime) / 2;
+  } else if (h1Prime + h2Prime < 360) {
+    hBarPrime = (h1Prime + h2Prime + 360) / 2;
+  } else {
+    hBarPrime = (h1Prime + h2Prime - 360) / 2;
+  }
+  const t =
+    1 -
+    0.17 * Math.cos((hBarPrime - 30) * RAD) +
+    0.24 * Math.cos(2 * hBarPrime * RAD) +
+    0.32 * Math.cos((3 * hBarPrime + 6) * RAD) -
+    0.2 * Math.cos((4 * hBarPrime - 63) * RAD);
+  const deltaTheta =
+    30 * Math.exp(-Math.pow((hBarPrime - 275) / 25, 2));
+  const cBarPrime7 = Math.pow(cBarPrime, 7);
+  const rc =
+    2 *
+    Math.sqrt(cBarPrime7 / (cBarPrime7 + Math.pow(25, 7)));
+  const sl =
+    1 +
+    (0.015 * Math.pow(lBarPrime - 50, 2)) /
+      Math.sqrt(20 + Math.pow(lBarPrime - 50, 2));
+  const sc = 1 + 0.045 * cBarPrime;
+  const sh = 1 + 0.015 * cBarPrime * t;
+  const rt = -Math.sin(2 * deltaTheta * RAD) * rc;
+  const termL = deltaLPrime / sl;
+  const termC = deltaCPrime / sc;
+  const termH = deltaHPrime / sh;
+  return Math.sqrt(
+    termL * termL +
+      termC * termC +
+      termH * termH +
+      rt * termC * termH,
+  );
+}
+
 function weightedFeature(entries: Array<{value: number; weight: number}>) {
   const weight = entries.reduce((sum, entry) => sum + entry.weight, 0);
   if (weight <= 0) return null;
@@ -189,21 +272,17 @@ export function classifyPersonalColorPhoto({
   skin,
   hair,
   lip,
-  frameBrightness,
 }: {
   skin: RgbColor;
   hair: RgbColor | null;
   lip: RgbColor | null;
   frameBrightness: number;
 }) {
-  const correction = (frameBrightness - 0.58) * 26;
-  const correctedLab = (color: RgbColor) => {
-    const lab = rgbToLab(color);
-    return {...lab, l: clamp(lab.l - correction, 5, 95)};
-  };
-  const skinLab = correctedLab(skin);
-  const hairLab = hair ? correctedLab(hair) : null;
-  const lipLab = lip ? correctedLab(lip) : null;
+  // 앱 엔진은 ROI RGB를 그대로 Lab으로 변환한다. 화면 전체 밝기로 L*를 다시
+  // 이동시키면 같은 얼굴색도 배경 밝기에 따라 계절이 뒤집히므로 적용하지 않는다.
+  const skinLab = rgbToLab(skin);
+  const hairLab = hair ? rgbToLab(hair) : null;
+  const lipLab = lip ? rgbToLab(lip) : null;
   const chroma = (lab: LabColor) => Math.hypot(lab.a, lab.b);
   const temperatureFeature = (lab: LabColor, reference: number, scale: number) =>
     clamp((lab.b - lab.a - reference) / scale, -1, 1);
@@ -237,26 +316,20 @@ export function classifyPersonalColorPhoto({
       : []),
   ]);
 
-  const approximateDeltaE00 = (left: LabColor, right: LabColor) =>
-    Math.hypot(
-      left.l - right.l,
-      left.a - right.a,
-      left.b - right.b,
-    ) * 0.85;
   let contrast: number | null = null;
   if (hairLab) {
     let luminanceTerm =
       0.7 * clamp((Math.abs(skinLab.l - hairLab.l) - 50) / 16, -1, 1);
     let colorTerm =
       0.7 *
-      clamp((approximateDeltaE00(skinLab, hairLab) - 48) / 16, -1, 1);
+      clamp((deltaE00(skinLab, hairLab) - 48) / 16, -1, 1);
     let pairWeight = 0.7;
     if (lipLab) {
       luminanceTerm +=
         0.3 * clamp((Math.abs(skinLab.l - lipLab.l) - 14) / 10, -1, 1);
       colorTerm +=
         0.3 *
-        clamp((approximateDeltaE00(skinLab, lipLab) - 20) / 12, -1, 1);
+        clamp((deltaE00(skinLab, lipLab) - 20) / 12, -1, 1);
       pairWeight += 0.3;
     }
     contrast = clamp(
@@ -287,6 +360,10 @@ export function classifyPersonalColorPhoto({
   const top = ranked[0] ?? {key: "summer_light" as const, ratio: 0};
   const secondary = ranked[1] ?? {key: "spring_light" as const, ratio: 0};
   const definition = DEFINITIONS[top.key];
+  const season = top.key.split("_")[0];
+  const seasonScore = ranked
+    .filter(({key}) => key.startsWith(`${season}_`))
+    .reduce((sum, {ratio}) => sum + ratio, 0);
 
   return {
     label: definition.label,
@@ -303,7 +380,7 @@ export function classifyPersonalColorPhoto({
         : value !== null && value > 0.32
           ? "차분하고 깊이 있는 인상"
           : "중간 밝기의 편안한 인상",
-    confidence: Math.round(top.ratio * 100),
+    confidence: Math.round(seasonScore * 100),
     description: definition.description,
     palette: definition.good,
     avoidPalette: definition.avoid,

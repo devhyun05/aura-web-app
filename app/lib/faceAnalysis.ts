@@ -374,133 +374,159 @@ function readImageStats(image: HTMLImageElement, points: FacePoint[]) {
     );
   }
 
-  const skinIndices = [50, 101, 205, 280, 330, 425];
-  const samples: Array<{r: number; g: number; b: number; luminance: number}> = [];
-  for (const landmarkIndex of skinIndices) {
-    const point = points[landmarkIndex];
-    if (!point) continue;
-    const cx = Math.round(point.x * width);
-    const cy = Math.round(point.y * height);
-    const radius = Math.max(3, Math.round(Math.min(width, height) * 0.008));
-    for (let y = cy - radius; y <= cy + radius; y += 2) {
-      for (let x = cx - radius; x <= cx + radius; x += 2) {
-        if (x < 0 || y < 0 || x >= width || y >= height) continue;
-        const index = (y * width + x) * 4;
-        const r = frame[index];
-        const g = frame[index + 1];
-        const b = frame[index + 2];
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        if (max > 238 || min < 28 || max - min > 105) continue;
-        samples.push({
-          r,
-          g,
-          b,
-          luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255,
-        });
+  type ColorSample = {
+    r: number;
+    g: number;
+    b: number;
+    luminance: number;
+  };
+  const pixel = (x: number, y: number): ColorSample | null => {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    if (px < 0 || py < 0 || px >= width || py >= height) return null;
+    const index = (py * width + px) * 4;
+    const r = frame[index];
+    const g = frame[index + 1];
+    const b = frame[index + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    // iOS AURAPersonalColorAnalyzer와 동일한 specular 제외 규칙.
+    if (min >= 230 && max - min <= 20) return null;
+    return {
+      r,
+      g,
+      b,
+      luminance: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255,
+    };
+  };
+  const meanColor = (region: ColorSample[]) =>
+    region.length < 8
+      ? null
+      : {
+          r: average(region.map((sample) => sample.r)),
+          g: average(region.map((sample) => sample.g)),
+          b: average(region.map((sample) => sample.b)),
+        } satisfies RgbColor;
+  const clusterCenter = (indices: number[]) => {
+    const cluster = indices
+      .map((index) => points[index])
+      .filter((point): point is FacePoint => Boolean(point));
+    if (cluster.length === 0) return null;
+    return {
+      x: average(cluster.map((point) => point.x)),
+      y: average(cluster.map((point) => point.y)),
+    };
+  };
+
+  const faceWidthNormalized = Math.abs(
+    (points[454]?.x ?? 0.65) - (points[234]?.x ?? 0.35),
+  );
+  const skinClusters = [
+    [50, 101, 118, 119, 205, 36],
+    [280, 330, 347, 348, 425, 266],
+    [10, 151, 9, 107, 336],
+  ];
+  const samples: ColorSample[] = [];
+  const skinRadiusX = Math.max(3, faceWidthNormalized * width * 0.045);
+  const skinRadiusY = Math.max(3, faceWidthNormalized * height * 0.045);
+  for (const indices of skinClusters) {
+    const center = clusterCenter(indices);
+    if (!center) continue;
+    for (let gy = 0; gy < 21; gy += 1) {
+      for (let gx = 0; gx < 21; gx += 1) {
+        const fx = (gx / 20) * 2 - 1;
+        const fy = (gy / 20) * 2 - 1;
+        if (fx * fx + fy * fy > 1) continue;
+        const sample = pixel(
+          center.x * width + fx * skinRadiusX,
+          center.y * height + fy * skinRadiusY,
+        );
+        if (sample) samples.push(sample);
       }
     }
   }
 
   const skin =
-    samples.length > 0
-      ? {
-          r: average(samples.map((sample) => sample.r)),
-          g: average(samples.map((sample) => sample.g)),
-          b: average(samples.map((sample) => sample.b)),
-        }
-      : {r: 190, g: 150, b: 130};
+    meanColor(samples) ?? {r: 190, g: 150, b: 130};
   const skinLuminance =
     (0.2126 * skin.r + 0.7152 * skin.g + 0.0722 * skin.b) / 255;
 
-  const sampleRegion = (
-    targets: FacePoint[],
-    radiusScale: number,
-    accept: (sample: {
-      r: number;
-      g: number;
-      b: number;
-      luminance: number;
-    }) => boolean,
-  ) => {
-    const regionSamples: Array<{
-      r: number;
-      g: number;
-      b: number;
-      luminance: number;
-    }> = [];
-    const radius = Math.max(
-      2,
-      Math.round(Math.min(width, height) * radiusScale),
-    );
-    for (const point of targets) {
-      const cx = Math.round(point.x * width);
-      const cy = Math.round(point.y * height);
-      for (let y = cy - radius; y <= cy + radius; y += 2) {
-        for (let x = cx - radius; x <= cx + radius; x += 2) {
-          if (x < 0 || y < 0 || x >= width || y >= height) continue;
-          const index = (y * width + x) * 4;
-          const sample = {
-            r: frame[index],
-            g: frame[index + 1],
-            b: frame[index + 2],
-            luminance:
-              (0.2126 * frame[index] +
-                0.7152 * frame[index + 1] +
-                0.0722 * frame[index + 2]) /
-              255,
-          };
-          if (accept(sample)) regionSamples.push(sample);
+  // iOS와 동일하게 이마 위 face-width 기반 직사각형에서 머리색을 구한다.
+  const hairSamples: ColorSample[] = [];
+  const foreheadTop = points[10];
+  const faceLeft = points[234];
+  const faceRight = points[454];
+  if (foreheadTop && faceLeft && faceRight) {
+    const centerX = (faceLeft.x + faceRight.x) / 2;
+    for (let gy = 0; gy < 24; gy += 1) {
+      for (let gx = 0; gx < 40; gx += 1) {
+        const nx =
+          centerX -
+          0.5 * faceWidthNormalized +
+          faceWidthNormalized * ((gx + 0.5) / 40);
+        const ny =
+          foreheadTop.y -
+          0.5 * faceWidthNormalized +
+          0.45 * faceWidthNormalized * ((gy + 0.5) / 24);
+        const sample = pixel(nx * width, ny * height);
+        if (
+          sample &&
+          Math.max(sample.r, sample.g, sample.b) < 242 &&
+          sample.luminance < skinLuminance - 0.055
+        ) {
+          hairSamples.push(sample);
         }
       }
     }
-    if (regionSamples.length < 8) return null;
-    const ordered = regionSamples.sort(
-      (left, right) => left.luminance - right.luminance,
-    );
-    const trim = Math.floor(ordered.length * 0.12);
-    const kept = ordered.slice(
-      trim,
-      Math.max(trim + 1, ordered.length - trim),
-    );
-    return {
-      r: average(kept.map((sample) => sample.r)),
-      g: average(kept.map((sample) => sample.g)),
-      b: average(kept.map((sample) => sample.b)),
-    } satisfies RgbColor;
-  };
-  const faceHeight = Math.abs(
-    (points[152]?.y ?? 0.75) - (points[10]?.y ?? 0.2),
-  );
-  const hairTargets = [10, 109, 338]
-    .map((index, position) => {
-      const point = points[index];
-      return point
-        ? {
-            x: point.x,
-            y: point.y - faceHeight * (position === 0 ? 0.085 : 0.045),
-          }
-        : null;
-    })
-    .filter((point): point is FacePoint => point !== null);
-  const hair = sampleRegion(
-    hairTargets,
-    0.011,
-    ({r, g, b, luminance}) =>
-      Math.max(r, g, b) < 242 && luminance < skinLuminance - 0.055,
-  );
-  const lipTargets = [13, 14, 78, 308, 81, 311]
+  }
+  const hair = meanColor(hairSamples);
+
+  // iOS와 동일한 외곽 입술 폴리곤에서 안쪽 입술(치아·입안)을 제외한다.
+  const outerLipIndices = [
+    61, 146, 91, 181, 84, 17, 314, 405, 321, 375,
+    291, 409, 270, 269, 267, 0, 37, 39, 40, 185,
+  ];
+  const innerLipIndices = [
+    78, 95, 88, 178, 87, 14, 317, 402, 318, 324,
+    308, 415, 310, 311, 312, 13, 82, 81, 80, 191,
+  ];
+  const outerLip = outerLipIndices
     .map((index) => points[index])
     .filter((point): point is FacePoint => Boolean(point));
-  const lip = sampleRegion(
-    lipTargets,
-    0.004,
-    ({r, g, b}) => {
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      return max < 238 && min > 22 && r >= g * 0.9 && r >= b * 0.86;
-    },
-  );
+  const innerLip = innerLipIndices
+    .map((index) => points[index])
+    .filter((point): point is FacePoint => Boolean(point));
+  const isInside = (polygon: FacePoint[], x: number, y: number) => {
+    let inside = false;
+    for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
+      const a = polygon[index];
+      const b = polygon[previous];
+      if (
+        (a.y > y) !== (b.y > y) &&
+        x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x
+      ) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+  const lipSamples: ColorSample[] = [];
+  if (outerLip.length === outerLipIndices.length && innerLip.length === innerLipIndices.length) {
+    const minX = Math.min(...outerLip.map((point) => point.x));
+    const maxX = Math.max(...outerLip.map((point) => point.x));
+    const minY = Math.min(...outerLip.map((point) => point.y));
+    const maxY = Math.max(...outerLip.map((point) => point.y));
+    for (let gy = 0; gy < 40; gy += 1) {
+      for (let gx = 0; gx < 48; gx += 1) {
+        const nx = minX + (maxX - minX) * ((gx + 0.5) / 48);
+        const ny = minY + (maxY - minY) * ((gy + 0.5) / 40);
+        if (!isInside(outerLip, nx, ny) || isInside(innerLip, nx, ny)) continue;
+        const sample = pixel(nx * width, ny * height);
+        if (sample) lipSamples.push(sample);
+      }
+    }
+  }
+  const lip = meanColor(lipSamples);
 
   return {
     brightness: average(luminances),

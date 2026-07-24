@@ -89,7 +89,10 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(analysis, /classifyPersonalColorPhoto/);
   assert.match(classifier, /SOFTMAX_TEMPERATURE = 0\.3/);
   assert.match(classifier, /summer_light:[\s\S]*prototype:\s*\[-0\.5,\s*-0\.7/);
-  assert.match(classifier, /confidence:\s*Math\.round\(top\.ratio \* 100\)/);
+  assert.match(classifier, /confidence:\s*Math\.round\(seasonScore \* 100\)/);
+  assert.doesNotMatch(classifier, /frameBrightness - 0\.58/);
+  assert.match(analysis, /const skinClusters = \[/);
+  assert.match(analysis, /const outerLipIndices = \[/);
   assert.match(backend, /web-trial\/face-analysis\/jobs/);
   assert.match(backend, /toneLabelsAgree/);
   assert.match(backend, /\.\.\.local\.tone/);
