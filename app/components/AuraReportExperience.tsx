@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   analyzeFacePhoto,
+  preloadFaceAnalyzer,
   type FacePoint,
   type PhotoAnalysis,
 } from "../lib/faceAnalysis";
@@ -132,11 +133,13 @@ function QrCard({qrDataUrl}: {qrDataUrl: string}) {
 function Intro({
   onCamera,
   onLibrary,
+  onPrepare,
   error,
   qrDataUrl,
 }: {
   onCamera: () => void;
   onLibrary: () => void;
+  onPrepare: () => void;
   error: string;
   qrDataUrl: string;
 }) {
@@ -175,11 +178,21 @@ function Intro({
         </div>
         {error ? <div className="error-banner" role="alert">{error}</div> : null}
         <div className="button-stack">
-          <button className="primary-button" type="button" onClick={onCamera}>
+          <button
+            className="primary-button"
+            type="button"
+            onPointerDown={onPrepare}
+            onFocus={onPrepare}
+            onClick={onCamera}>
             <CameraIcon />
             지금 촬영하기
           </button>
-          <button className="secondary-button" type="button" onClick={onLibrary}>
+          <button
+            className="secondary-button"
+            type="button"
+            onPointerDown={onPrepare}
+            onFocus={onPrepare}
+            onClick={onLibrary}>
             <ImageIcon />
             사진에서 선택
           </button>
@@ -441,6 +454,13 @@ export function AuraReportExperience() {
   }, []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void preloadFaceAnalyzer().catch(() => undefined);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     if (stage !== "analyzing") return;
     const copies = [
       "얼굴 포인트를 찾고 있어요",
@@ -510,9 +530,15 @@ export function AuraReportExperience() {
       setStage("report");
       window.scrollTo({top: 0});
     } catch (analysisError) {
+      const rawMessage =
+        analysisError instanceof Error ? analysisError.message : "";
+      const networkFailure =
+        /fetch|network|wasm|model|load/i.test(rawMessage);
       setError(
-        analysisError instanceof Error
-          ? analysisError.message
+        networkFailure
+          ? "분석 엔진을 불러오지 못했어요. Wi-Fi나 모바일 데이터 연결을 확인한 뒤 다시 시도해 주세요."
+          : analysisError instanceof Error
+            ? analysisError.message
           : "분석을 완료하지 못했어요. 다른 정면 사진으로 다시 시도해 주세요.",
       );
       setStage("intro");
@@ -543,6 +569,7 @@ export function AuraReportExperience() {
         <Intro
           onCamera={() => cameraInputRef.current?.click()}
           onLibrary={() => libraryInputRef.current?.click()}
+          onPrepare={() => void preloadFaceAnalyzer().catch(() => undefined)}
           error={error}
           qrDataUrl={qrDataUrl}
         />

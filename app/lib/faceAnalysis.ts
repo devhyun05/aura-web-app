@@ -111,6 +111,10 @@ async function getLandmarker() {
   return landmarkerPromise;
 }
 
+export async function preloadFaceAnalyzer(): Promise<void> {
+  await getLandmarker();
+}
+
 function rgbToLab(r: number, g: number, b: number) {
   const pivot = (channel: number) => {
     const value = channel / 255;
