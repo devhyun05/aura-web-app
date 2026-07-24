@@ -1041,6 +1041,15 @@ function Report({
       }).format(new Date()),
     [],
   );
+  const primaryKeyword = result.impression.keywords[0] ?? "자연스러운";
+  const oneLineSummary = `${result.tone.label} 톤과 ${result.faceShape.label}의 균형이 어우러진 ${primaryKeyword} 인상이에요.`;
+  const summaryTags = Array.from(
+    new Set([
+      result.faceShape.label,
+      result.tone.label,
+      primaryKeyword,
+    ]),
+  ).slice(0, 3);
 
   const share = async () => {
     const shareData = {
@@ -1073,35 +1082,17 @@ function Report({
           <MeshOverlay points={result.landmarks} />
         </div>
         <div className="report-summary">
-          <span className="local-chip"><span className="chip-dot" /> 사진 기반 분석 완료</span>
-          <h1>{result.headline}</h1>
-          <p>{result.summary}</p>
-          <div className="summary-grid">
-            <div className="summary-cell">
-              <span className="summary-label">얼굴형 · 비율</span>
-              <span className="summary-value">{result.faceShape.label}</span>
-            </div>
-            <div className="summary-cell">
-              <span className="summary-label">톤 방향</span>
-              <span className="summary-value">{result.tone.label}</span>
-            </div>
-            <div className="summary-cell">
-              <span className="summary-label">인상 키워드</span>
-              <span className="summary-value">{result.impression.keywords.join(" · ")}</span>
-            </div>
-            <div className="summary-cell">
-              <span className="summary-label">사진 품질</span>
-              <span className="summary-value">{result.quality.score}% 활용 가능</span>
-            </div>
+          <span className="local-chip"><span className="chip-dot" /> 분석 완료</span>
+          <span className="report-summary-label">한 줄 요약</span>
+          <h1 className="report-one-line">{oneLineSummary}</h1>
+          <div className="compact-summary-tags" aria-label="핵심 분석 키워드">
+            {summaryTags.map((tag) => (
+              <span className="compact-summary-tag" key={tag}>{tag}</span>
+            ))}
           </div>
-          <div className="quality-row">
-            <span className="quality-pill">얼굴 1명 감지</span>
-            <span className="quality-pill">AWS Bedrock V2 분석</span>
-            <span className="quality-pill">원본 사진 미저장</span>
-          </div>
-          {result.quality.warnings.map((warning) => (
-            <div className="notice" key={warning}>{warning}</div>
-          ))}
+          {result.quality.warnings[0] ? (
+            <div className="notice compact-notice">{result.quality.warnings[0]}</div>
+          ) : null}
         </div>
       </section>
 

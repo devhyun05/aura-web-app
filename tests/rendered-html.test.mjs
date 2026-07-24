@@ -64,6 +64,8 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(experience, /function PersonalColorPreview/);
   assert.match(experience, /내 얼굴에 직접 컬러를 대보세요/);
   assert.match(experience, /컬러 반사 강도/);
+  assert.match(experience, /한 줄 요약/);
+  assert.match(experience, /compact-summary-tags/);
   assert.match(analysis, /numFaces:\s*2/);
   assert.match(analysis, /result\.faceLandmarks\.length > 1/);
   assert.match(backend, /web-trial\/face-analysis\/jobs/);
