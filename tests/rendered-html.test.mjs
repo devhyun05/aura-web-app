@@ -66,7 +66,9 @@ test("keeps capture, anonymous backend, consent, and social-preview contracts in
   assert.match(backend, /const API_BASE_URL = "\/api\/aura"/);
   assert.doesNotMatch(backend, /OPENAI_API_KEY|AWS_SECRET_ACCESS_KEY/);
   assert.match(proxy, /https:\/\/d3t1pbvtir1lj\.cloudfront\.net\/api/);
-  assert.match(proxy, /X-Aura-Web-Trial-Key/);
+  assert.match(proxy, /AURA_WEB_TRIAL_SIGNING_KEY/);
+  assert.match(proxy, /X-Aura-Web-Trial-Signature/);
+  assert.match(proxy, /X-Aura-Web-Trial-Timestamp/);
   assert.match(proxy, /isAllowedTrialRoute/);
   assert.doesNotMatch(proxy, /AWS_SECRET_ACCESS_KEY|COGNITO_CLIENT_SECRET/);
   assert.match(layout, /images:\s*\["\/og\.png"\]/);
